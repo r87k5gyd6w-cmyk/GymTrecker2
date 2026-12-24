@@ -567,7 +567,7 @@ summary.btn.new-ex{display:flex;align-items:center;justify-content:center}
 .muscle-svg [data-muscle]:hover{opacity:.86}
 .muscle-svg [data-muscle].sel{stroke:var(--text);stroke-width:2.5;filter:drop-shadow(0 0 6px rgba(255,255,255,.35))}
 .muscle-legend{display:flex;justify-content:center;gap:12px;flex-wrap:wrap;font-size:11px;color:var(--muted);margin-bottom:8px}
-.scan-box{position:relative;min-height:200px;border-radius:16px;background:rgba(10,12,16,.92);overflow:hidden;margin-bottom:10px;border:1px solid var(--glass-border)}#kQrReader{width:100%!important;border:0!important}#kQrReader video{width:100%!important;height:220px!important;object-fit:cover!important;display:block}
+.scan-box{position:relative;min-height:200px;border-radius:16px;background:rgba(10,12,16,.92);overflow:hidden;margin-bottom:10px;border:1px solid var(--glass-border)}#kQrReader{width:100%!important;border:0!important}#kQrReader video{width:100%!important;height:260px!important;object-fit:cover!important;display:block}
 .scan-box video{width:100%;height:100%;object-fit:cover;display:block}
 .scan-reticle{position:absolute;width:210px;height:96px;border:2px solid var(--up);border-radius:12px;box-shadow:0 0 0 999px rgba(0,0,0,.38);pointer-events:none}
 .scan-line{position:absolute;left:8px;right:8px;height:2px;background:var(--up);box-shadow:0 0 10px var(--up);animation:scanMove 1.8s ease-in-out infinite alternate}
@@ -2412,7 +2412,7 @@ summary.btn.new-ex{display:flex;align-items:center;justify-content:center}
 
   function renderProfile() {
     const lib = (tab, title, text) => `<section class="card tappable" data-action="goto" data-tab="${tab}"><div class="row-between"><div class="h2">${title}</div><span class="muted small">все ${chev("right")}</span></div><div class="muted small">${text}</div></section>`;
-    return profileBody(lib("programs", "Упражнения", `Всего: ${state.exercises.length}`) + (state.settings.kbju === false ? "" : lib("foods", "Продукты", `Всего: ${Object.keys(kFoods()).length}`))) + `<p class="muted small" style="text-align:center">v13.4 | 25.12.26</p>`;
+    return profileBody(lib("programs", "Упражнения", `Всего: ${state.exercises.length}`) + (state.settings.kbju === false ? "" : lib("foods", "Продукты", `Всего: ${Object.keys(kFoods()).length}`))) + `<p class="muted small" style="text-align:center">v13.5 | 25.12.26</p>`;
   }
 
   function profileBody(libs) {
@@ -3001,12 +3001,23 @@ summary.btn.new-ex{display:flex;align-items:center;justify-content:center}
     });
     return qrLibPromise;
   }
+  function extractBarcodeFromRaw(raw) {
+    const s = String(raw || "").replace(/[\x1d\x1e\s]+/g, "");
+    // Честный ЗНАК (GS1 DataMatrix): начинается с 01 + 14-значный GTIN
+    const dm = s.match(/^\]?\w*?01(\d{14})/);
+    if (dm) {
+      const gtin14 = dm[1];
+      return { code: gtin14.startsWith("0") ? gtin14.slice(1) : gtin14, isDM: true };
+    }
+    return { code: s.replace(/\D/g, ""), isDM: false };
+  }
   async function lookupBarcode(code) {
-    const clean = String(code || "").replace(/\D/g, "");
+    const parsed = extractBarcodeFromRaw(code);
+    const clean = parsed.code;
     if (clean.length < 4) { if ($("kScanMsg")) $("kScanMsg").textContent = "Введите корректный штрих-код (цифры)."; return; }
     stopBarcodeCamera();
     try { if (navigator.vibrate) navigator.vibrate(60); } catch (_) {}
-    if ($("kScanMsg")) $("kScanMsg").textContent = "Поиск продукта (" + clean + ")...";
+    if ($("kScanMsg")) $("kScanMsg").textContent = (parsed.isDM ? "Честный ЗНАК → GTIN " : "Поиск продукта (") + clean + (parsed.isDM ? "..." : ")...");
     if ($("kScanRes")) $("kScanRes").innerHTML = "";
     try {
       const res = await fetch(`https://world.openfoodfacts.org/api/v0/product/${encodeURIComponent(clean)}.json`);
@@ -3078,7 +3089,8 @@ summary.btn.new-ex{display:flex;align-items:center;justify-content:center}
         window.Html5QrcodeSupportedFormats.UPC_A,
         window.Html5QrcodeSupportedFormats.UPC_E,
         window.Html5QrcodeSupportedFormats.CODE_128,
-        window.Html5QrcodeSupportedFormats.CODE_39
+        window.Html5QrcodeSupportedFormats.CODE_39,
+        window.Html5QrcodeSupportedFormats.DATA_MATRIX
       ] : undefined;
 
       qrScanner = new H5Q("kQrReader", { verbose: false, formatsToSupport: fmts });
@@ -3089,13 +3101,13 @@ summary.btn.new-ex{display:flex;align-items:center;justify-content:center}
         if ($("kBarCode")) $("kBarCode").value = text;
         lookupBarcode(text);
       };
-      const cfg = { fps: 10, qrbox: { width: 230, height: 105 }, aspectRatio: 1.5 };
+      const cfg = { fps: 12, qrbox: { width: 210, height: 210 }, aspectRatio: 1.0 };
       try {
         await qrScanner.start({ facingMode: "environment" }, cfg, onHit, () => {});
       } catch (_) {
         await qrScanner.start({ facingMode: "user" }, cfg, onHit, () => {});
       }
-      if ($("kScanMsg") && !handled) $("kScanMsg").textContent = "Наведите штрих-код в рамку (или нажмите «Сфотографировать»).";
+      if ($("kScanMsg") && !handled) $("kScanMsg").textContent = "Наведите Честный ЗНАК (DataMatrix) или обычный штрих-код в рамку.";
     } catch (err) {
       const txt = String((err && (err.message || err.name)) || err || "");
       if (msg) {
