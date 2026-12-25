@@ -1,5 +1,5 @@
 // GymTrack: сначала сеть (чтобы обновления доходили), без сети — сохранённая копия
-const CACHE = "gymtrack-v16.3";
+const CACHE = "gymtrack-v16.2";
 self.addEventListener("install", (e) => {
   self.skipWaiting();
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(["./", "index.html"])).catch(() => {}));
