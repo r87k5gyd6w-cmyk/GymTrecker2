@@ -890,6 +890,7 @@ function normalize(parsed) {
     state.activeWorkout = { id: uid("w"), title: prog ? prog.name : "Свободная тренировка", startedAt: Date.now(), lastSetAt: null, items };
     ui.drafts = {};
     ui.oneHand = false;
+    ui.oneId = null;
     ui.tab = "workout";
     saveState();
     screenShift(1, () => { render(); window.scrollTo(0, 0); });
@@ -1126,7 +1127,7 @@ function normalize(parsed) {
       })
       .join("");
     const prevTxt = prev
-      ? `Прошлый раз (${dateLabel(prev.date)}): ${prev.sets.map((s) => setShort(s, isBody)).join(", ")}`
+      ? `(${dateLabel(prev.date)}) ${prev.sets.map((s) => setShort(s, isBody)).join(", ")}`
       : "Раньше не выполнялось";
     return `<section class="card" data-key="ex-${esc(it.exId)}">
       <div class="row-between">
@@ -1148,7 +1149,8 @@ function normalize(parsed) {
 
   /* ------------------- Режим «в одной руке» ------------------- */
   const WH = 62;
-  const oneItem = () => { const l = state.activeWorkout?.items || []; return l.find((it) => !it.collapsed) || l[0]; };
+  const oneItem = () => { const l = state.activeWorkout?.items || []; return l.find((it) => it.exId === ui.oneId) || l.find((it) => !it.collapsed) || l[0]; };
+  const wheelRows = (k, vals) => vals.map((v) => `<div data-v="${v}">${k === "w" ? fmtW(v) : v}</div>`).join("");
   const oneSwitch = () => `<button class="oh-sw" data-action="one" role="switch" aria-checked="${!!ui.oneHand}">в одной руке<i></i></button>`;
   function wheelVals(v, step, max) {
     const out = [];
@@ -1163,16 +1165,20 @@ function normalize(parsed) {
       ui.one = { exId: it.exId, w: parseNum(d.w) > 0 ? parseNum(d.w) : s.weight || 0, r: Math.floor(parseNum(d.r)) > 0 ? Math.floor(parseNum(d.r)) : (typeOf(it) === "time" ? s.sec : s.reps) || 0 };
     }
     const isBody = typeOf(it) === "bodyweight", isTime = typeOf(it) === "time", hint = dumbbellHint(it);
-    const wheel = (k, label, vals) => `<div class="oh-glass oh-col"><div class="label">${label}</div><div class="oh-wheel" data-wheel="${k}" tabindex="0" aria-label="${label}">${vals.map((v) => `<div data-v="${v}">${k === "w" ? fmtW(v) : v}</div>`).join("")}</div></div>`;
+    const wheel = (k, label, vals) => `<div class="oh-glass oh-col"><div class="label">${label}</div><div class="oh-wheel" data-wheel="${k}" tabindex="0" aria-label="${label}">${wheelRows(k, vals)}</div></div>`;
     const sets = it.sets.map((s, j) => `<div class="oh-set"><span class="muted">Подход ${j + 1}</span><b>${esc(setShort(s, isBody))}</b></div>`).slice(-3).join("");
     const chip = (k, d) => `<button class="btn secondary" data-action="one-step" data-k="${k}" data-d="${d}" aria-label="${k === "r" ? (isTime ? "Секунды" : "Повторы") : "Вес"} ${d > 0 ? "+" : "−"}${fmtW(Math.abs(d))}">${d > 0 ? "+" : "−"}${fmtW(Math.abs(d))}</button>`;
+    const list = state.activeWorkout.items, n = list.indexOf(it), prev = lastSession(it.exId), rep = lastSet(it), i = n;
+    const nav = (d, dir, label) => `<button class="oh-nav" data-action="one-nav" data-d="${d}" aria-label="${label}" ${list[n + d] ? "" : "disabled"}>${chev(dir)}</button>`;
     return `<div class="oh">
-      <div class="oh-glass oh-head"><strong>${esc(it.name)}</strong>${hint ? `<span class="pill">${hint}</span>` : ""}
-        <div class="oh-row"><span class="muted">Подход ${it.sets.length + 1}</span>${oneSwitch()}</div></div>
+      <div class="oh-glass oh-head">
+        <div class="oh-title">${nav(-1, "left", "Предыдущее упражнение")}<div><strong>${esc(it.name)}</strong>${hint ? `<span class="pill">${hint}</span>` : ""}</div>${nav(1, "right", "Следующее упражнение")}</div>
+        <div class="oh-row"><span class="muted">Подход ${it.sets.length + 1} · упр. ${n + 1}/${list.length}</span>${oneSwitch()}</div>
+        ${prev ? `<div class="oh-prev">(${esc(dateLabel(prev.date))}) ${esc(prev.sets.map((s) => setShort(s, isBody)).join(", "))}</div>` : ""}</div>
       <div class="oh-glass">${sets || `<div class="oh-set muted">Пока нет подходов</div>`}</div>
-      <div class="oh-wheels">${wheel("r", isTime ? "секунды" : "повторения", wheelVals(ui.one.r, repStep(it), isTime ? 600 : 100))}${wheel("w", isBody || isTime ? "+ вес, кг" : "вес, кг", wheelVals(ui.one.w, 2.5, 300))}</div>
-      <div class="oh-chips">${chip("r", -repStep(it))}${chip("r", repStep(it))}${chip("w", -2.5)}${chip("w", 2.5)}</div>
-      <div class="oh-bottom"><button class="btn" data-action="one-save">Записать подход</button><button class="btn secondary" data-action="one-undo" aria-label="Удалить последний подход" ${it.sets.length ? "" : "disabled"}>✕</button></div>
+      <div class="oh-wheels">${wheel("r", isTime ? "секунды" : "повторения", wheelVals(ui.one.r, repStep(it), isTime ? 600 : 100))}${wheel("w", isBody || isTime ? "+ вес, кг" : "вес, кг", wheelVals(ui.one.w, 1, 300))}</div>
+      <div class="oh-chips">${chip("r", -repStep(it))}${chip("r", repStep(it))}${chip("w", -0.5)}${chip("w", 0.5)}</div>
+      <div class="oh-bottom"><button class="btn secondary oh-rep" data-action="repeat" data-i="${i}" aria-label="Повторить подход" ${rep ? "" : "disabled"}><b>↻</b>${rep ? `<small>${esc(setShort(rep, isBody))}</small>` : ""}</button><button class="btn" data-action="one-save">Записать подход</button><button class="btn secondary" data-action="one-undo" aria-label="Удалить последний подход" ${it.sets.length ? "" : "disabled"}>✕</button></div>
     </div>`;
   }
   function wheelSet(el, v) {
@@ -1188,6 +1194,7 @@ function normalize(parsed) {
         c.classList.add("sel");
         ui.one[k] = Number(c.dataset.v);
       };
+      el.gtMark = mark;
       wheelSet(el, ui.one[k]);
       mark();
       el.addEventListener("scroll", mark, { passive: true });
@@ -1196,7 +1203,7 @@ function normalize(parsed) {
   function toggleOne() {
     if (!oneItem()) { flash("Сначала добавьте упражнение"); return; }
     const view = $("view");
-    const swap = () => { ui.oneHand = !ui.oneHand; ui.one = null; drawnTab = ""; render(); window.scrollTo(0, 0); };
+    const swap = () => { if (ui.oneHand) { oneItem().collapsed = false; saveState(); } ui.oneId = null; ui.oneHand = !ui.oneHand; ui.one = null; drawnTab = ""; render(); window.scrollTo(0, 0); };
     if (still()) { swap(); return; }
     view.animate([{ opacity: 1, transform: "none" }, { opacity: 0, transform: "scale(0.95)" }], { duration: 180, easing: GT_EASE, fill: "forwards" })
       .finished.then((a) => { swap(); a.cancel(); view.animate([{ opacity: 0, transform: "scale(1.05)" }, { opacity: 1, transform: "none" }], { duration: 420, easing: GT_EASE }); });
@@ -2237,7 +2244,7 @@ function normalize(parsed) {
 
   function renderProfile() {
     const lib = (tab, title, text) => `<section class="card tappable" data-action="goto" data-tab="${tab}"><div class="row-between"><div class="h2">${title}</div><span class="muted small">все ${chev("right")}</span></div><div class="muted small">${text}</div></section>`;
-    return profileBody(lib("programs", "Упражнения", `Всего: ${state.exercises.length}`) + (state.settings.kbju === false ? "" : lib("foods", "Продукты", `Всего: ${Object.keys(kFoods()).length}`))) + `<p class="muted small" style="text-align:center">v17.14 | 25.12.26</p>`;
+    return profileBody(lib("programs", "Упражнения", `Всего: ${state.exercises.length}`) + (state.settings.kbju === false ? "" : lib("foods", "Продукты", `Всего: ${Object.keys(kFoods()).length}`))) + `<p class="muted small" style="text-align:center">v18.1 | 25.12.26</p>`;
   }
 
   function profileBody(libs) {
@@ -3455,11 +3462,17 @@ function normalize(parsed) {
       case "one": toggleOne(); break;
       case "one-save": oneSave(); break;
       case "one-undo": { const it = oneItem(); deleteSet(state.activeWorkout.items.indexOf(it), it.sets.length - 1); break; }
+      case "one-nav": {
+        const l = state.activeWorkout.items, next = l[l.indexOf(oneItem()) + Number(el.dataset.d)];
+        if (next) { ui.oneId = next.exId; ui.one = null; render(); }
+        break;
+      }
       case "one-step": {
         const k = el.dataset.k, w = $("view").querySelector(`[data-wheel="${k}"]`);
-        const v = +(ui.one[k] + Number(el.dataset.d)).toFixed(2);
-        wheelSet(w, v);
-        if (w.querySelector(`[data-v="${v}"]`)) ui.one[k] = v;
+        const v = Math.max(0, +(ui.one[k] + Number(el.dataset.d)).toFixed(2));
+        // дробного значения в барабане с ходом 1 кг нет — перестраиваем ряд
+        if (k === "w" && !w.querySelector(`[data-v="${v}"]`)) w.innerHTML = wheelRows(k, wheelVals(v, 1, 300));
+        if (w.querySelector(`[data-v="${v}"]`)) { wheelSet(w, v); w.gtMark(); }
         break;
       }
       case "add-set": addSet(i, Number(el.dataset.k)); break;
@@ -3541,6 +3554,7 @@ function normalize(parsed) {
         if (!src) return;
         const rows = (state.activeWorkout.items[i].draftSets ||= []);
         rows.splice(0, rows[0] && !rows[0].w && !rows[0].r ? 1 : 0, { w: String(src.weight || ""), r: String(src.sec || src.reps) });
+        if (ui.oneHand) ui.one = null;
         addSet(i, 0);
         break;
       }
@@ -4017,6 +4031,21 @@ function normalize(parsed) {
     swipe = null;
     setSegMode(g.seg, next.dataset.mode || next.dataset.side || next.dataset.type);
   }, { passive: true, capture: true });
+
+  // выход из режима «в одной руке» свайпом вправо
+  let oneSwipe = null;
+  document.addEventListener("touchstart", (e) => {
+    const p = e.touches[0];
+    oneSwipe = e.touches.length === 1 && e.target.closest(".oh") ? { x: p.clientX, y: p.clientY } : null;
+  }, { passive: true });
+  document.addEventListener("touchcancel", () => { oneSwipe = null; }, { passive: true });
+  document.addEventListener("touchend", (e) => {
+    const g = oneSwipe;
+    oneSwipe = null;
+    if (!g || !ui.oneHand) return;
+    const dx = e.changedTouches[0].clientX - g.x, dy = e.changedTouches[0].clientY - g.y;
+    if (dx > 60 && dx > Math.abs(dy) * 1.8) toggleOne();
+  }, { passive: true });
 
   // выход из сканера свайпом: вправо — назад, вниз — закрыть
   let scanSwipe = null;
