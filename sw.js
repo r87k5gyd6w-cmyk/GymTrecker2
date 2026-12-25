@@ -1,8 +1,8 @@
 // GymTrack: запуск из сохранённой копии, обновление в фоне; остальные файлы — сначала сеть
-const CACHE = "gymtrack-v17.7";
+const CACHE = "gymtrack-v17.8";
 self.addEventListener("install", (e) => {
   self.skipWaiting();
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(["./", "index.html"].map((u) => new Request(u, { cache: "reload" })))).catch(() => {}));
+  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(["./", "index.html", "app.js?v=17.8"].map((u) => new Request(u, { cache: "reload" })))).catch(() => {}));
 });
 self.addEventListener("activate", (e) => e.waitUntil(
   caches.keys()
@@ -20,6 +20,11 @@ self.addEventListener("fetch", (e) => {
     });
     e.waitUntil(net.catch(() => {}));
     e.respondWith(caches.open(CACHE).then(async (c) => (await c.match(req, { ignoreSearch: true })) || (await c.match("index.html")) || net));
+    return;
+  }
+  // код с номером версии берётся сразу из копии
+  if (new URL(req.url).search.startsWith("?v=")) {
+    e.respondWith(caches.open(CACHE).then(async (c) => (await c.match(req)) || fetch(req).then(async (res) => { if (res.ok) await c.put(req, res.clone()); return res; })));
     return;
   }
   e.respondWith(
