@@ -2244,7 +2244,7 @@ function normalize(parsed) {
 
   function renderProfile() {
     const lib = (tab, title, text) => `<section class="card tappable" data-action="goto" data-tab="${tab}"><div class="row-between"><div class="h2">${title}</div><span class="muted small">все ${chev("right")}</span></div><div class="muted small">${text}</div></section>`;
-    return profileBody(lib("programs", "Упражнения", `Всего: ${state.exercises.length}`) + (state.settings.kbju === false ? "" : lib("foods", "Продукты", `Всего: ${Object.keys(kFoods()).length}`))) + `<p class="muted small" style="text-align:center">v18.4.1 | 25.12.26</p>`;
+    return profileBody(lib("programs", "Упражнения", `Всего: ${state.exercises.length}`) + (state.settings.kbju === false ? "" : lib("foods", "Продукты", `Всего: ${Object.keys(kFoods()).length}`))) + `<p class="muted small" style="text-align:center">v18.6 | 26.12.26</p>`;
   }
 
   function profileBody(libs) {
@@ -2593,68 +2593,6 @@ function normalize(parsed) {
 
   // ── КБЖУ ──
   const K_KEY = "gymtrack_kbju";
-  const K_DEFAULT_GOAL = { sex: 5, age: 18, h: 180, act: 1.375, aim: "keep", def: 15, train: 0 };
-  const K_EMPTY = { foods: {}, recipes: {}, days: {}, water: {}, meals: [], fav: [], hidden: [], units: {}, codes: {}, cats: {}, goal: { ...K_DEFAULT_GOAL }, set: false };
-  const kToday = () => todayISO();
-  const kDateShift = (iso, offset) => { const d = new Date((iso || kToday()) + "T12:00:00"); d.setDate(d.getDate() + offset); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`; };
-  const kClean = (value) => {
-    const src = value && typeof value === "object" ? value : {};
-    const clean = { ...K_EMPTY, ...src };
-    clean.foods = clean.foods && typeof clean.foods === "object" ? clean.foods : {};
-    clean.recipes = clean.recipes && typeof clean.recipes === "object" ? clean.recipes : {};
-    clean.days = clean.days && typeof clean.days === "object" ? clean.days : {};
-    clean.water = clean.water && typeof clean.water === "object" ? clean.water : {};
-    clean.units = clean.units && typeof clean.units === "object" ? clean.units : {};
-    clean.codes = clean.codes && typeof clean.codes === "object" ? clean.codes : {};
-    clean.cats = clean.cats && typeof clean.cats === "object" ? clean.cats : {};
-    clean.meals = Array.isArray(clean.meals) ? clean.meals.filter(x => x && typeof x.name === "string" && Array.isArray(x.items)) : [];
-    clean.fav = Array.isArray(clean.fav) ? clean.fav.filter(x => typeof x === "string") : [];
-    clean.hidden = Array.isArray(clean.hidden) ? clean.hidden.filter(x => typeof x === "string") : [];
-    clean.goal = { ...K_DEFAULT_GOAL, ...(clean.goal && typeof clean.goal === "object" ? clean.goal : {}) };
-    Object.keys(clean.days).forEach(day => { if (!Array.isArray(clean.days[day])) delete clean.days[day]; });
-    Object.keys(clean.foods).forEach(name => {
-      const v = clean.foods[name];
-      if (!Array.isArray(v)) { delete clean.foods[name]; return; }
-      clean.foods[name] = [0,1,2,3,4].map(i => Math.max(0, parseNum(v[i]) || 0));
-    });
-    return clean;
-  };
-  let kb = (() => {
-    let saved = null;
-    try { saved = JSON.parse(localStorage.getItem(K_KEY) || "null"); } catch (_) { saved = null; }
-    return { data: kClean(saved), day: kToday(), meal: "Завтрак", food: "", edit: null, size: 0, qty: 1, tab: "all", lib: "foods", cat: "", q: "", editFood: "", draft: { items: [] }, open: "", editing: "", scanned: null };
-  })();
-  const kFoods = () => {
-    const out = {};
-    Object.entries(K_BASE).forEach(([name, values]) => { if (!kb.data.hidden.includes(name)) out[name] = [...values]; });
-    Object.entries(kb.data.foods).forEach(([name, values]) => { if (!kb.data.hidden.includes(name) || !K_BASE[name]) out[name] = [...values]; });
-    return out;
-  };
-  const kSave = () => {
-    try { localStorage.setItem(K_KEY, JSON.stringify(kb.data)); return true; }
-    catch (e) { showError("Не удалось сохранить данные КБЖУ: " + (e?.message || e)); return false; }
-  };
-  const kSum = (items, index) => (Array.isArray(items) ? items : []).reduce((sum, item) => {
-    const value = Math.max(0, parseNum(item?.v?.[index]) || 0);
-    return sum + (item?.quick ? value : value * Math.max(0, parseNum(item?.g) || 0) / 100);
-  }, 0);
-  const kMealNow = () => {
-    const h = new Date().getHours();
-    return h < 11 ? "Завтрак" : h < 16 ? "Обед" : h < 21 ? "Ужин" : "Перекус";
-  };
-  const kGoal = () => {
-    const g = kb.data.goal || K_DEFAULT_GOAL;
-    const w = Math.max(30, Number(state.profile?.weight) || 80);
-    const age = Math.max(14, parseNum(g.age) || 18), height = Math.max(120, parseNum(g.h) || 180);
-    const bmr = Math.round(10*w + 6.25*height - 5*age + (Number(g.sex) || 5));
-    let k = Math.round(bmr * (Number(g.act) || 1.375));
-    if (g.aim === "cut") { const deficit = Math.min(25, Math.max(10, Number(g.def) || 15)) / 100; k = Math.round(k * (1 - deficit)); }
-    if (g.aim === "bulk") k = Math.round(k * 1.1);
-    const trainedToday = (state.history || []).some(x => x.date === kb.day) || !!(state.activeWorkout && state.activeWorkout.date === kb.day);
-    if (g.train && trainedToday) k += 250;
-    const protein = Math.round(w * 1.8), fat = Math.round(w * 0.8), carbs = Math.max(0, Math.round((k - protein*4 - fat*9) / 4));
-    return { bmr, k, p: protein, f: fat, c: carbs };
-  };
   const K_BASE = { "Овсянка": [352,12,6,62,40], "Яйцо": [143,13,10,1,55], "Банан": [96,1.5,0.5,21,120], "Яблоко": [52,0.3,0.2,14,170], "Апельсин": [47,0.9,0.1,12,180], "Куриная грудь": [113,23.6,1.9,0.4,0], "Макароны варёные": [140,5,1,28,200], "Картофель отварной": [82,2,0.4,17,200], "Картофельное пюре": [100,2.1,3.5,15,200], "Картофель запечённый": [93,2.5,0.1,21,200], "Картофель жареный": [192,2.8,9.5,23,200], "Котлета куриная": [190,18,10,8,80], "Котлета говяжья": [240,17,16,9,80], "Котлета свиная": [290,15,22,9,80], "Котлета из индейки": [170,19,8,6,80], "Стейк говяжий": [220,26,13,0,200], "Стейк из индейки": [150,28,4,0,180], "Куриная грудка в панировке (аэрогриль)": [180,26,4,10,170], "Куриная грудка со специями (аэрогриль)": [140,29,2.5,1,170], "Сырники (аэрогриль)": [200,15,7,19,60], "Лосось запечённый": [208,22,13,0,150], "Омлет": [170,11,13,2,150], "Творог 2%": [103,18,2,3.3,180], "Творог 5%": [121,17,5,2,180], "Кефир 2,5%": [53,2.9,2.5,4,250], "Молоко 2,5%": [52,3,2.5,4.7,250], "Греческий йогурт 2%": [73,9,2,4,150], "Сметана 15%": [158,2.6,15,3,20], "Огурец": [15,0.8,0.1,3,100], "Помидор": [20,1,0.2,4,120], "Авокадо": [160,2,15,9,140], "Орехи грецкие": [654,15,65,14,30], "Масло сливочное": [748,0.5,82,0.8,10], "Масло растительное": [899,0,100,0,15], "Протеин (порошок)": [380,75,6,8,30], "Сахар": [399, 0, 0, 99.8, 0], "Соль": [0, 0, 0, 0, 0], "Мука пшеничная": [334, 10.3, 1.1, 70, 0], "Панировочные сухари": [347, 10, 2, 72, 0], "Мёд": [328, 0.8, 0, 81, 0], "Масло оливковое": [898, 0, 99.8, 0, 0], "Майонез": [627, 3, 67, 2.6, 0], "Кетчуп": [100, 1.8, 0.2, 23, 0], "Томатная паста": [100, 4.8, 0, 19, 0], "Соевый соус": [53, 8, 0.6, 5, 0], "Фарш куриный": [143, 17, 8, 0, 0], "Фарш говяжий": [254, 17, 20, 0, 0], "Фарш свиной": [263, 17, 21, 0, 0], "Фарш из индейки": [161, 20, 9, 0, 0], "Лук репчатый": [41, 1.4, 0.2, 8, 0], "Чеснок": [143, 6.5, 0.5, 30, 0], "Морковь": [35, 1.3, 0.1, 7, 0], "Рис сухой": [344, 7, 1, 74, 0], "Гречка сухая": [308, 12.6, 3.3, 57, 0], "Макароны сухие": [350, 12, 1.5, 71, 0], "Котлета свино-говяжья": [260,16,19,8,0], "Филе грудки индейки Индилайт": [105,21,2,1,0], "Хлеб белый": [260,8,3,50,0], "Хлеб чёрный": [210,7,1.3,41,0], "Сыр лёгкий «Тысяча озер»": [260,30,15,0,0], "Сухари с изюмом": [390,9,7,72,0], "Сметана 20% «Простоквашино»": [206,2.5,20,3.4,0], "Молоко сгущённое 8,5%": [328,7.2,8.5,55.5,0], "Мандарин": [38,0.8,0.2,7.5,0], "Грейпфрут": [35,0.7,0.2,6.5,0], "Горчица": [162,8,11,8,0], "Сок Rich/J7 яблочный": [46,0,0,11,0], "Сок Rich/J7 вишнёвый": [50,0,0,12,0], "Сок Rich/J7 апельсиновый": [46,0.5,0,11,0], "Сок Rich/J7 грейпфрутовый": [40,0.3,0,9.5,0], "Коктейль TEOS шоколадный": [60,8,1,4.5,0], "Коктейль TEOS ванильный": [58,8,1,4,0], "Зефир «Шармель»": [320,1,0.1,79,0], "Печенье овсяное": [440,6.5,15,70,0], "Печенье «Полёт» овсяное классическое": [440,6,16,68,0], "Оливье с говядиной (без майонеза)": [100,8,4,8,0], "Крабовый салат (без майонеза)": [100,6,3,12,0], "Салат овощной (без заправки)": [22,1,0.2,4,0], "Бутерброд с красной икрой": [290,13,13,30,0], "Бутерброд с чёрной икрой": [300,13,14,30,0], "Миндаль": [609,19,54,13,0], "Фундук": [651,15,61,9,0], "Кешью": [600,18,48,22,0], "Арахис": [552,26,45,10,0], "Фисташки": [560,20,45,28,0], "Кедровые орехи": [673,14,68,13,0], "Масло кокосовое": [892,0,99,0,0], "Масло льняное": [898,0,99.8,0,0], "Перец чёрный": [251,10,3,39,0], "Паприка": [282,14,13,34,0], "Куркума": [312,10,3,58,0], "Корица": [247,4,1,27,0], "Приправа универсальная": [200,8,3,35,0] };
   const K_SIZES = (() => {
     const out = {}, add = (names, list) => names.split(";").forEach((n) => (out[n] = list));
@@ -2719,18 +2657,105 @@ function normalize(parsed) {
   const kCat = (n) => kb.data.cats?.[n] || K_CATS[K_RULES.find(([r]) => r.test(n))?.[1] ?? 8];
   const kIsDish = (n) => (kb.data.recipes[n]?.items.length || 0) > 1;
   const kCatField = (pre, n) => `<label class="field-label" for="${pre}K">Категория</label><select id="${pre}K">${K_CATS.map((c) => `<option${n && kCat(n) === c ? " selected" : !n && c === "прочее" ? " selected" : ""}>${c}</option>`).join("")}</select>`;
-  const kExtra = (pre, n) => `${kCatField(pre, n)}${kField(pre + "Code", "Штрих-код (необязательно)", n ? kCode(n) : "", "numeric")}`;
-  const kInputs = (pre, item) => {
-    const name = item?.name || "", values = item?.v || [];
-    return `<label class="field-label" for="${pre}Name">Название</label><input id="${pre}Name" value="${esc(name)}" placeholder="Название продукта" />${["Калории на 100 г, ккал", "Белки на 100 г", "Жиры на 100 г", "Углеводы на 100 г"].map((label, i) => kField(pre + i, label, values[i] ?? "")).join("")}${kExtra(pre, name)}`;
+  const kExtra = (pre, n) => `${kField(pre + "U", "Меры, г (например: Слайс=20, Шт.=25)", (kSizes(n) || []).map(([l, g]) => `${l}=${g}`).join(", "), "text")}${kField(pre + "C", "Штрихкод", kCode(n), "numeric")}${kCatField(pre, n)}`;
+  // меры, штрихкод и категория из формы; при переименовании старые записи удаляются
+  function kSaveExtra(pre, old, name) {
+    const units = $(pre + "U").value.split(/[,;]\s+|;/).map((x) => x.split("=")).map(([l, g]) => [(l || "").trim(), parseNum(g || "")]).filter(([l, g]) => l && g > 0);
+    const code = $(pre + "C").value.replace(/\D/g, ""), cat = $(pre + "K").value;
+    if (old && old !== name) {
+      delete kb.data.units[old]; delete kb.data.codes[old]; delete kb.data.cats[old];
+      if (pre !== "kR" && kb.data.recipes[old]) { kb.data.recipes[name] = kb.data.recipes[old]; delete kb.data.recipes[old]; }
+    }
+    if (units.length) kb.data.units[name] = units; else delete kb.data.units[name];
+    kb.data.codes[name] = code;
+    delete kb.data.cats[name]; // без своей записи категория определяется по названию
+    if (cat !== kCat(name) && (old || cat !== "прочее")) kb.data.cats[name] = cat;
+  }
+  const K_MEALS = ["Завтрак", "Обед", "Ужин", "Перекус"];
+  const kEmpty = () => ({ fav: [], hidden: [], meals: [], recipes: {}, water: {}, goal: { sex: 5, age: 30, h: 175, act: 1.55, aim: "keep", def: 15 }, set: false, foods: {}, units: {}, codes: {}, cats: {}, days: {} });
+  // история: текущий месяц и не меньше 14 дней
+  const kShift = (iso, n) => { const d = new Date(iso + "T12:00:00"); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+  const kFrom = () => { const t = todayISO(), a = t.slice(0, 7) + "-01", b = kShift(t, -13); return a < b ? a : b; };
+  const kClean = (d) => {
+    const o = { ...kEmpty(), ...(d && typeof d === "object" ? safeData(d) : {}) }, from = kFrom();
+    o.days = Object.fromEntries(Object.entries(o.days || {}).filter(([k, v]) => k >= from && Array.isArray(v)));
+    o.water = Object.fromEntries(Object.entries(o.water || {}).filter(([k]) => k >= from));
+    o.cats = Object.fromEntries(Object.entries(o.cats || {}).filter(([, c]) => K_CATS.includes(c)));
+    return o;
   };
-  const kSaveExtra = (pre, old, name) => {
-    const cat = $(pre + "K")?.value;
-    const code = ($(pre + "Code")?.value || "").replace(/\D/g, "");
-    if (cat) kb.data.cats[name] = cat; else delete kb.data.cats[name];
-    if (code) kb.data.codes[name] = code; else delete kb.data.codes[name];
-    if (old && old !== name) { ["cats", "codes", "units"].forEach(key => { if (kb.data[key][old] !== undefined) { kb.data[key][name] = kb.data[key][old]; delete kb.data[key][old]; } }); }
+  const kLoad = () => {
+    let raw = null;
+    try { raw = localStorage.getItem(K_KEY); return kClean(JSON.parse(raw)); }
+    catch (_) { try { if (raw) localStorage.setItem(K_KEY + "_broken", raw); } catch (__) {} return kEmpty(); }
   };
+  const kb = { data: kLoad(), day: "", open: "", meal: "", food: "" };
+  const kSave = () => { try { kb.data = kClean(kb.data); localStorage.setItem(K_KEY, JSON.stringify(kb.data)); } catch (_) { showError("Не удалось сохранить дневник питания"); } };
+  const kFoods = () => Object.fromEntries(Object.entries({ ...K_BASE, ...kb.data.foods }).filter(([n]) => !kb.data.hidden.includes(n)));
+  const kSum = (a, i) => a.reduce((s, x) => s + x.v[i] * x.g / 100, 0);
+  function kGoal(day = kb.day || todayISO()) {
+    const g = kb.data.goal, w = Number(state.profile.weight) || 80;
+    const bmr = 10 * w + 6.25 * g.h - 5 * g.age + Number(g.sex);
+    const bonus = g.train && state.history.some((h) => h.date === day) ? 250 : 0;
+    const k = bonus + Math.round(bmr * g.act * (g.aim === "cut" ? 1 - g.def / 100 : g.aim === "bulk" ? 1.1 : 1));
+    const p = Math.round(w * (g.aim === "cut" ? 2 : 1.7)), f = Math.round(w * .9);
+    return { bonus, bmr: Math.round(bmr), k, p, f, c: Math.max(0, Math.round((k - p * 4 - f * 9) / 4)) };
+  }
+  const kMealNow = () => { const h = new Date().getHours(); return K_MEALS[h < 11 ? 0 : h < 16 ? 1 : h < 21 ? 2 : 3]; };
+  function kTipsCard(g, list) {
+    const lack = Math.round(g.p - kSum(list, 1));
+    if (lack < 10) return "";
+    const tips = Object.entries(kFoods()).filter(([, v]) => v[1] >= 10).sort((a, b) => b[1][1] / (b[1][0] || 1) - a[1][1] / (a[1][0] || 1)).slice(0, 3);
+    const o = ui.tipsOpen ? " open" : "";
+    return `<section class="card"><button class="collapse-header${o}" type="button" data-action="collapse" data-tips="1"><span class="set-title">Чем добрать белок</span><span class="chevron">${chev("right")}</span></button><div class="collapse-wrap${o}"><div class="collapse-inner"><div style="padding-top:12px"><div class="muted small">Не хватает ${lack} г</div>${tips.map(([n, v]) => `<button type="button" class="k-pick" data-k="tip" data-v="${esc(n)}" data-g="${Math.round(lack / v[1] * 10) * 10}"><span>${esc(n)}</span><span class="muted small">${Math.round(lack / v[1] * 10) * 10} г</span></button>`).join("")}</div></div></div></section>`;
+  }
+  function kWeekCard() {
+    const today = todayISO();
+    const w = Array.from({ length: 7 }, (_, i) => { const d = kShift(today, i - 6), l = kb.data.days[d] || []; return { d, k: Math.round(kSum(l, 0)), goal: kGoal(d).k }; });
+    const max = Math.max(...w.map((x) => Math.max(x.k, x.goal))), used = w.filter((x) => x.k);
+    const avg = used.length ? Math.round(used.reduce((a, x) => a + x.k, 0) / used.length) : 0;
+    return `<section class="card"><div class="label">7 дней${avg ? ` · в среднем ккал ${avg}` : ""}</div><div style="display:flex;gap:6px">${w.map((x) => `<button type="button" data-k="day" data-v="${x.d}" aria-label="${dateLabel(x.d)}: ккал ${x.k}" style="flex:1;background:none;border:0;padding:0;color:inherit;display:flex;flex-direction:column;align-items:center;gap:6px"><span style="height:90px;width:100%;display:flex;align-items:flex-end"><span style="width:100%;height:${Math.max(4, x.k / max * 100)}%;border-radius:6px;background:${!x.k ? "var(--line)" : x.k > x.goal * 1.05 ? "var(--down)" : "var(--up)"};opacity:${x.d === kb.day ? 1 : 0.55}"></span></span><span class="muted small">${new Date(x.d + "T12:00:00").toLocaleDateString("ru-RU", { weekday: "short" })}</span></button>`).join("")}</div></section>`;
+  }
+  function kWaterCard() {
+    if (state.settings.water === false) return "";
+    const ml = kb.data.water[kb.day] || 0, goal = Math.round((Number(state.profile.weight) || 80) * 3) * 10;
+    return `<section class="card"><div class="row-between" style="align-items:center"><div class="label" style="flex:1;margin:0">Вода</div><button type="button" class="btn sm k-plus" data-k="waterAdd" aria-label="Добавить своё количество воды">+</button><span style="width:36px;height:36px;flex:none;display:grid;place-items:center"><button type="button" class="btn sm k-plus" data-k="waterSub" aria-label="Убрать своё количество воды">−</button></span></div><div class="value">мл ${ml}</div><div class="muted small">из ${goal}</div><div class="progress-bar"><span style="width:${Math.min(100, ml / goal * 100)}%"></span></div><div class="k-chips">${[[-250, "−250"], [250, "+250"], [500, "+500"]].map(([n, l]) => `<button type="button" class="k-chip" data-k="water" data-v="${n}">${esc(l)}</button>`).join("")}</div></section>`;
+  }
+  function renderFood() {
+    const today = todayISO();
+    if (kb.seen !== today) { kb.seen = today; kb.day = today; }
+    if (!kb.day || kb.day < kFrom() || kb.day.slice(0, 7) > today.slice(0, 7)) kb.day = today;
+    const [y, m] = today.split("-").map(Number), g = kGoal(), list = kb.data.days[kb.day] || [];
+    const eaten = Math.round(kSum(list, 0)), over = eaten > g.k * 1.05;
+    const days = Array.from({ length: new Date(y, m, 0).getDate() }, (_, i) => {
+      const iso = `${today.slice(0, 7)}-${String(i + 1).padStart(2, "0")}`;
+      const look = iso === kb.day ? "background:var(--up);color:var(--bg)" : iso === today ? "box-shadow:inset 0 0 0 2px var(--up)" : "";
+      return `<button type="button" data-k="day" data-v="${iso}"><span class="muted k-wd">${new Date(y, m - 1, i + 1).toLocaleDateString("ru-RU", { weekday: "short" })}</span><i class="dn" style="${look}">${i + 1}</i></button>`;
+    }).join("");
+    const tiles = [["Белки", g.p, 1], ["Жиры", g.f, 2], ["Углеводы", g.c, 3]].map(([n, t, i]) => {
+      const e = Math.round(kSum(list, i)), bad = i > 1 && e > t * 1.05;
+      return `<section class="card"><div class="value" style="color:var(${bad ? "--down" : "--up"})">${e > t ? "+" + (e - t) : t - e}</div><div class="muted small">${n}<br>${e > t ? "сверх" : ""}</div></section>`;
+    }).join("");
+    const meals = K_MEALS.map((name) => {
+      const rows = list.map((x, i) => ({ x, i })).filter((r) => r.x.meal === name), open = kb.open === name;
+      return `<section class="card">
+        <div class="row-between" style="align-items:center">
+          <button type="button" class="k-head k-meal" data-k="open" data-v="${name}" aria-expanded="${open}"><span class="k-name">${name}</span><span class="k-sum"><span>${[0, 1, 2, 3].map((n) => ["ккал ", "Б ", "Ж ", "У "][n] + Math.round(kSum(rows.map((r) => r.x), n))).join(" · ")}</span></span></button>
+          <button type="button" class="btn sm k-plus" data-k="add" data-v="${name}" aria-label="Добавить: ${name}">+</button>
+          <button type="button" class="k-arrow muted small${open ? " open" : ""}" data-k="open" data-v="${name}" aria-label="Список: ${name}">${chev("right")}</button>
+        </div>
+        <div class="acc${open ? "" : " closed"}"><div>${rows.map(({ x, i }) => `<div class="row-between k-line">${x.quick ? `<span>${esc(x.name)}</span>` : `<button type="button" class="k-head" data-k="edit" data-v="${i}">${esc(x.name)}, ${x.g} г</button>`}<span class="muted small">ккал ${Math.round(x.v[0] * x.g / 100)} <button type="button" class="k-x" data-k="del" data-v="${i}" aria-label="Удалить">✕</button></span></div>`).join("") || `<p class="muted small k-line">Пока пусто</p>`}${rows.length ? `<button type="button" class="k-link" data-k="mealSave" data-v="${name}">Сохранить приём</button>` : ""}</div></div>
+      </section>`;
+    }).join("");
+    return `<div class="k-days" id="kDays">${days}</div>
+            <section class="card"><div class="value"${over ? ' style="color:var(--down)"' : ""}>ккал ${Math.abs(g.k - eaten)}</div><div class="muted small">${eaten > g.k ? "сверх нормы" : "осталось"} · съедено ${eaten} из ${g.k}</div>
+        <div class="progress-bar"><span style="width:${Math.min(100, eaten / g.k * 100)}%${over ? ";background:var(--down)" : ""}"></span></div></section>
+      <div class="k-tiles">${tiles}</div>${g.bonus ? `<p class="muted small">День тренировки: к цели добавлено ккал ${g.bonus}</p>` : ""}${meals}${kWaterCard()}${kTipsCard(g, list)}${kWeekCard()}`;
+  }
+  let kAnim = [];
+  const kFrames = [[{ opacity: 0 }, { opacity: 1 }], [{ filter: "blur(8px)" }, { filter: "blur(0px)" }]];
+  const kPlay = (m, direction) => [m, m.firstElementChild].map((el, i) => el.animate(kFrames[i], { duration: 260, easing: "cubic-bezier(0.32, 0.72, 0, 1)", direction, fill: direction === "reverse" ? "forwards" : "none" }));
+  const kLabels = ["Калории на 100 г, ккал", "Белки на 100 г", "Жиры на 100 г", "Углеводы на 100 г"];
+  const kInputs = (pre, v) => `${kField(pre + "Name", "Название", v.name || "", "text")}${kLabels.map((t, i) => kField(pre + i, t, v.v?.[i] ?? "")).join("")}${kExtra(pre, v.name)}`;
   const kLibList = () => Object.entries(kFoods()).filter(([n]) => kIsDish(n) === (kb.lib === "recipes") && (!kb.cat || kCat(n) === kb.cat) && `${n} ${kCat(n)}`.toLowerCase().includes((kb.q || "").trim().toLowerCase()));
   const kLibRows = () => kLibList().map(([n, v]) => kb.editFood === n
     ? `<div class="ex-item" style="display:block">${kInputs("kE", { name: n, v })}<div class="row-2" style="gap:8px"><button type="button" class="btn" data-k="libSave" data-id="${esc(n)}">Сохранить</button><button type="button" class="btn secondary" data-k="libCancel">Отмена</button></div><button type="button" class="btn danger mt-s" data-k="libDel" data-v="${esc(n)}">Удалить блюдо</button></div>`
@@ -2746,22 +2771,6 @@ function normalize(parsed) {
     return `${rec ? `<button type="button" class="btn" data-k="recNew" style="margin-bottom:12px">+ Новое блюдо</button>` : `<details class="new-box"><summary class="btn new-ex">+ Новый продукт</summary><button type="button" class="btn secondary" data-k="scan">Сканировать штрих</button>${kInputs("kN", {})}<button type="button" class="btn" data-k="libAdd">Сохранить продукт</button></details>`}
       <section class="card"><div class="label">${rec ? "Блюда" : "Продукты"} (<span id="kCount">${kLibList().length}</span>)</div><div class="search-box"><input type="search" id="kLib" placeholder="Поиск по названию" value="${esc(kb.q || "")}" aria-label="Поиск" /><button type="button" class="search-x" aria-label="Очистить поиск">×</button></div><div class="k-chips" style="flex-wrap:wrap">${["", ...K_CATS].map((c) => `<button type="button" class="k-chip${(kb.cat || "") === c ? " on" : ""}" style="flex:0 0 auto;padding-left:12px;padding-right:12px" data-k="cat" data-v="${c}">${c || "все"}</button>`).join("")}</div><div id="kLibList">${kLibRows()}</div></section>`;
   };
-  function renderFood() {
-    const day = kb.day || kToday(), entries = kb.data.days[day] || [], goal = kGoal();
-    const totals = [0,1,2,3].map(i => kSum(entries, i));
-    const labels = ["Завтрак", "Обед", "Ужин", "Перекус"];
-    const days = Array.from({ length: 7 }, (_, i) => kDateShift(day, i - 3));
-    const macro = (label, value, target, unit) => `<div class="k-macro"><div class="row-between"><span class="muted small">${label}</span><strong>${Math.round(value)} / ${Math.round(target)} ${unit}</strong></div><div class="progress-bar"><span style="width:${Math.min(100, target > 0 ? value / target * 100 : 0)}%"></span></div></div>`;
-    const mealCard = name => {
-      const items = entries.map((x, i) => ({ ...x, _i: i })).filter(x => x.meal === name);
-      const expanded = kb.open === name;
-      return `<section class="card"><button type="button" class="k-head row-between" data-k="open" data-v="${esc(name)}" aria-expanded="${expanded}"><strong>${name}</strong><span class="row-between"><span class="muted small">${Math.round(kSum(items,0))} ккал</span><span class="k-arrow${expanded ? " open" : ""}">${chev("right")}</span></span></button><div class="acc${expanded ? "" : " closed"}"><div class="mt-s">${items.map(x => `<div class="row-between k-line"><span>${esc(x.name)} <span class="muted small">${x.quick ? "" : `${Math.round(x.g)} г`}</span></span><span class="row-between"><span class="muted small">${Math.round(x.quick ? x.v[0] : x.v[0]*x.g/100)} ккал</span><button type="button" class="k-x" data-k="edit" data-v="${x._i}" aria-label="Изменить">✎</button><button type="button" class="k-x" data-k="del" data-v="${x._i}" aria-label="Удалить">×</button></span></div>`).join("") || `<p class="muted small">Пока пусто</p>`}<button type="button" class="btn secondary mt-s" data-k="add" data-v="${esc(name)}">+ Добавить продукт</button></div></div></section>`;
-    };
-    return `<div id="kDays" class="k-days">${days.map(d => `<button type="button" data-k="day" data-v="${d}" class="${d === day ? "active" : ""}"><strong>${new Date(d+"T12:00:00").toLocaleDateString("ru-RU", {weekday:"short"})}</strong><span>${new Date(d+"T12:00:00").getDate()}</span></button>`).join("")}</div>
-      <section class="card"><div class="row-between"><div><div class="label">ИТОГО ЗА ДЕНЬ</div><div class="h2">${Math.round(totals[0])} <span class="muted small">/ ${goal.k} ккал</span></div></div><button type="button" class="btn secondary sm" data-k="goal">Цели</button></div>${macro("Белки", totals[1], goal.p, "г")}${macro("Жиры", totals[2], goal.f, "г")}${macro("Углеводы", totals[3], goal.c, "г")}</section>
-      ${labels.map(mealCard).join("")}
-      <section class="card"><div class="row-between"><strong>Вода</strong><strong>${Math.round(kb.data.water[day] || 0)} мл</strong></div><div class="row-2 mt-s"><button type="button" class="btn secondary" data-k="water" data-v="-250">− 250 мл</button><button type="button" class="btn secondary" data-k="water" data-v="250">+ 250 мл</button></div><div class="row-2 mt-s"><button type="button" class="btn secondary" data-k="waterAdd">Другое количество</button><button type="button" class="btn secondary" data-k="mealSave" data-v="${esc(kMealNow())}">Сохранить приём</button></div></section>`;
-  }
   const renderFoods = () => `<button class="btn secondary sm" data-action="goto" data-tab="${parentTab()}" style="margin-bottom:12px">${chev("left")} Назад</button>
     <div class="seg" data-seg="lib" role="group" aria-label="Библиотека" style="--n:3;--p:${Math.max(0, ["foods", "recipes", "meals"].indexOf(kb.lib))}"><i class="seg-pill"></i>${[["foods", "Продукты"], ["recipes", "Блюда"], ["meals", "Мои приёмы"]].map(([t, l]) => `<button type="button" data-k="tab" data-mode="${t}" aria-pressed="${(kb.lib || "foods") === t}">${l}</button>`).join("")}</div>
     <div id="kLibBody">${kLibBody()}</div>`;
@@ -3299,7 +3308,7 @@ function normalize(parsed) {
       $("kGrams").value = kb.size * kb.qty; kCalc(); kAfter();
     }
     else if (a === "tab") kSetTab(el.closest(".seg"), el.dataset.mode);
-    else if (a === "fav") { const f = kb.data.fav, i = f.indexOf(kb.food); i < 0 ? f.push(kb.food) : f.splice(i, 1); kSave(); el.textContent = i < 0 ? "★ В избранном" : "☆ В избранное"; }
+    else if (a === "fav") { const f = kb.data.fav, i = f.indexOf(kb.food); i < 0 ? f.push(kb.food) : f.splice(i, 1); const at = kb.edit ? kb.data.days[kb.day].indexOf(kb.edit) : -1; kSave(); if (at >= 0) kb.edit = kb.data.days[kb.day][at]; el.textContent = i < 0 ? "★ В избранном" : "☆ В избранное"; }
     else if (a === "edit") { const x = kb.data.days[kb.day][Number(v)]; kb.meal = x.meal; kb.food = x.name; kAmount(x.name, x); }
     else if (a === "scan") openBarcodeScanner();
     else if (a === "scanLookup") lookupBarcode(($("kBarCode")?.value || "").trim());
@@ -3341,9 +3350,9 @@ function normalize(parsed) {
       (kb.data.days[kb.day] ||= []).push({ meal: kb.meal, name: kb.food, g, v: kFoods()[kb.food].slice(0, 4) });
       kSave(); kClose(); kReveal(kb.meal); flash("Блюдо добавлено");
     } else if (a === "del") {
-      const list = kb.data.days[kb.day], [gone] = list.splice(Number(v), 1);
+      const day = kb.day, [gone] = kb.data.days[day].splice(Number(v), 1);
       kSave(); render();
-      toast("Блюдо удалено", "Отменить", () => { list.splice(Number(v), 0, gone); kSave(); render(); });
+      toast("Блюдо удалено", "Отменить", () => { (kb.data.days[day] ||= []).splice(Number(v), 0, gone); kSave(); render(); });
     } else if (a === "new") kFoodForm("", "back");
     else if (a === "water") { kb.data.water[kb.day] = Math.max(0, (kb.data.water[kb.day] || 0) + Number(v)); kSave(); render(); }
     else if (a === "waterAdd" || a === "waterSub") { const minus = a === "waterSub"; kModal(`<div class="h2">Вода</div>${kField("kWater", "Количество, мл", "", "numeric")}<button type="button" class="btn k-save" data-k="waterPut" data-v="${minus ? -1 : 1}">${minus ? "Убрать" : "Добавить"}</button>`, "close"); }
@@ -3401,11 +3410,11 @@ function normalize(parsed) {
     else if (a === "cat") { kb.cat = v; kb.editFood = ""; $("kLibBody").innerHTML = kLibBody(); }
     else if (a === "libCancel") { kb.editFood = ""; render(); }
     else if (a === "libDel") {
-      const own = kb.data.foods[v], rec = kb.data.recipes[v];
-      delete kb.data.foods[v]; delete kb.data.recipes[v]; kClose();
+      const own = kb.data.foods[v], rec = kb.data.recipes[v], cat = kb.data.cats[v];
+      delete kb.data.foods[v]; delete kb.data.recipes[v]; delete kb.data.cats[v]; kClose();
       if (K_BASE[v]) kb.data.hidden.push(v);
       kb.editFood = ""; kSave(); render();
-      toast("Блюдо удалено", "Отменить", () => { if (own) kb.data.foods[v] = own; if (rec) kb.data.recipes[v] = rec; kb.data.hidden = kb.data.hidden.filter((n) => n !== v); kSave(); });
+      toast("Блюдо удалено", "Отменить", () => { if (own) kb.data.foods[v] = own; if (rec) kb.data.recipes[v] = rec; if (cat) kb.data.cats[v] = cat; kb.data.hidden = kb.data.hidden.filter((n) => n !== v); kSave(); });
     } else if (a === "saveFood") {
       const name = $("kName").value.trim();
       if (!name) return $("kName").focus();
@@ -4509,41 +4518,17 @@ function normalize(parsed) {
 
   /* ------------------------------- Запуск ------------------------------- */
 
-  // Инициализация изолирована: ошибка в старых/повреждённых данных или при
-  // построении экрана не должна оставлять пользователя с бесконечной заставкой.
-  try {
-    loadState();
-    if (!state.settings.seed95) {
-      ["Грудь/Бицепс/Трицепс", "Спина/Плечи/Предплечья", "Ноги", "Верх"].forEach((name) => {
-        if (!state.programs.some((p) => p.name === name)) state.programs.push({ id: uid("p"), name, exercises: [] });
-      });
-      state.settings.seed95 = true;
-      saveState();
-    }
-    autoFinish();
-    render();
-    if ("serviceWorker" in navigator && location.protocol === "https:") {
-      navigator.serviceWorker.register("sw.js?v=18.4.1").catch((e) => console.warn("GymTrack: service worker не зарегистрирован", e));
-    }
-  } catch (error) {
-    console.error("GymTrack: ошибка запуска", error);
-    const banner = $("errorBanner");
-    if (banner) {
-      banner.innerHTML = `<div class="error-box">Не удалось запустить GymTrack: ${esc(error && error.message ? error.message : error)}. Данные в хранилище не удалены. Перезагрузите страницу или экспортируйте резервную копию, если приложение доступно.</div>`;
-    }
-    const splash = $("splash");
-    if (splash) splash.remove();
+  loadState();
+  if (!state.settings.seed95) {
+    ["Грудь/Бицепс/Трицепс", "Спина/Плечи/Предплечья", "Ноги", "Верх"].forEach((name) => {
+      if (!state.programs.some((p) => p.name === name)) state.programs.push({ id: uid("p"), name, exercises: [] });
+    });
+    state.settings.seed95 = true;
+    saveState();
   }
-
-  // Ошибки, возникшие уже после запуска, показываем в интерфейсе, а не теряем
-  // в консоли браузера.
-  window.addEventListener("error", (event) => {
-    if (event && event.message) showError("Ошибка приложения: " + event.message);
-  });
-  window.addEventListener("unhandledrejection", (event) => {
-    const reason = event && event.reason;
-    showError("Ошибка фоновой операции: " + (reason && reason.message ? reason.message : String(reason || "неизвестная ошибка")));
-  });
+  autoFinish();
+  render();
+  if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
 
 })();
 
