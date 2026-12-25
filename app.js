@@ -4420,17 +4420,41 @@ function normalize(parsed) {
 
   /* ------------------------------- Запуск ------------------------------- */
 
-  loadState();
-  if (!state.settings.seed95) {
-    ["Грудь/Бицепс/Трицепс", "Спина/Плечи/Предплечья", "Ноги", "Верх"].forEach((name) => {
-      if (!state.programs.some((p) => p.name === name)) state.programs.push({ id: uid("p"), name, exercises: [] });
-    });
-    state.settings.seed95 = true;
-    saveState();
+  // Инициализация изолирована: ошибка в старых/повреждённых данных или при
+  // построении экрана не должна оставлять пользователя с бесконечной заставкой.
+  try {
+    loadState();
+    if (!state.settings.seed95) {
+      ["Грудь/Бицепс/Трицепс", "Спина/Плечи/Предплечья", "Ноги", "Верх"].forEach((name) => {
+        if (!state.programs.some((p) => p.name === name)) state.programs.push({ id: uid("p"), name, exercises: [] });
+      });
+      state.settings.seed95 = true;
+      saveState();
+    }
+    autoFinish();
+    render();
+    if ("serviceWorker" in navigator && location.protocol === "https:") {
+      navigator.serviceWorker.register("sw.js").catch((e) => console.warn("GymTrack: service worker не зарегистрирован", e));
+    }
+  } catch (error) {
+    console.error("GymTrack: ошибка запуска", error);
+    const banner = $("errorBanner");
+    if (banner) {
+      banner.innerHTML = `<div class="error-box">Не удалось запустить GymTrack: ${esc(error && error.message ? error.message : error)}. Данные в хранилище не удалены. Перезагрузите страницу или экспортируйте резервную копию, если приложение доступно.</div>`;
+    }
+    const splash = $("splash");
+    if (splash) splash.remove();
   }
-  autoFinish();
-  render();
-  if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
+
+  // Ошибки, возникшие уже после запуска, показываем в интерфейсе, а не теряем
+  // в консоли браузера.
+  window.addEventListener("error", (event) => {
+    if (event && event.message) showError("Ошибка приложения: " + event.message);
+  });
+  window.addEventListener("unhandledrejection", (event) => {
+    const reason = event && event.reason;
+    showError("Ошибка фоновой операции: " + (reason && reason.message ? reason.message : String(reason || "неизвестная ошибка")));
+  });
 
 })();
 
