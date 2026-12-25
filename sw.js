@@ -1,8 +1,8 @@
 // GymTrack: запуск из сохранённой копии, обновление в фоне; остальные файлы — сначала сеть
-const CACHE = "gymtrack-v17.10";
+const CACHE = "gymtrack-v17.12";
 self.addEventListener("install", (e) => {
   self.skipWaiting();
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(["./", "index.html", "app.js?v=17.10"].map((u) => new Request(u, { cache: "reload" })))).catch(() => {}));
+  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(["./", "index.html", "app.js?v=17.12"].map((u) => new Request(u, { cache: "reload" })))).catch(() => {}));
 });
 self.addEventListener("activate", (e) => e.waitUntil(
   caches.keys()
