@@ -741,8 +741,8 @@ summary.btn.new-ex{display:flex;align-items:center;justify-content:center}
 .m-row.active strong{color:var(--up)}
 .muscle-legend{display:flex;justify-content:center;gap:12px;flex-wrap:wrap;font-size:11px;color:var(--muted);margin-bottom:6px}
 .scan-box{position:relative;height:220px;border-radius:20px;background:#0a0c10;overflow:hidden;margin-bottom:10px;border:1px solid var(--glass-border)}
-#kQrReader{width:100%!important;height:100%!important;border:0!important;background:#0a0c10!important}
-#kQrReader video{width:100%!important;height:220px!important;object-fit:cover!important;display:block}
+#kQrReader{position:absolute!important;top:0;left:0;width:300%!important;height:300%!important;transform:scale(.333333);transform-origin:0 0;display:flex!important;flex-direction:column;justify-content:center;overflow:hidden;border:0!important;background:#0a0c10!important}
+#kQrReader video{flex:none;width:100%!important;height:auto!important;display:block}
 #kQrReader img,#kQrReader #qr-shaded-region{display:none!important}
 .scan-corners{position:absolute;inset:24px 36px;pointer-events:none;z-index:3}
 .scan-corners i{position:absolute;width:20px;height:20px;border-color:rgba(255,255,255,.85);border-style:solid;border-width:0;border-radius:4px}
@@ -846,6 +846,28 @@ summary.btn.new-ex{display:flex;align-items:center;justify-content:center}
 </style>
 </head>
 <body>
+<div id="splash" role="status" aria-label="Загрузка GymTrack">
+<style>
+#splash{position:fixed;inset:0;z-index:2147483647;background:radial-gradient(circle at 50% 42%,#202124,#07080a 75%);animation:spOut .5s ease 6s forwards}
+#splash.off{animation:spOut .5s ease forwards}
+#splash svg{position:absolute;inset:0;width:100%;height:100%}
+#splash .deco{fill:none;stroke:#e2ddd3;stroke-width:3.5;stroke-linecap:round;stroke-linejoin:round;opacity:.09}
+#splash .b,#splash text{fill:#d9d3c8;animation:spGlow 3.6s ease-in-out infinite}
+#splash text{font:700 38px -apple-system,system-ui,sans-serif;text-anchor:middle}
+#splash .sp-foot{position:absolute;left:0;right:0;bottom:calc(env(safe-area-inset-bottom,0px) + 36px);text-align:center;color:#8b8a86;font:13px -apple-system,system-ui,sans-serif}
+#splash .sp-line{width:180px;height:4px;margin:0 auto 14px;border-radius:2px;background:#2b2c30;overflow:hidden}
+#splash .sp-line i{display:block;height:100%;background:#e7e2d9;transform-origin:left;animation:spLoad 3.2s ease-in-out both}
+@keyframes spGlow{0%,100%{fill:#d9d3c8;filter:drop-shadow(0 0 0 rgba(255,255,255,0))}50%{fill:#fff;filter:drop-shadow(0 0 12px rgba(255,255,255,.7))}}
+@keyframes spLoad{from{transform:scaleX(0)}}
+@keyframes spOut{to{opacity:0;visibility:hidden}}
+@media(prefers-reduced-motion:reduce){#splash .b,#splash text{animation:none}}
+</style>
+<svg width="0" height="0" aria-hidden="true"><defs><radialGradient id="sp-bg" cx=".5" cy=".35" r=".75"><stop offset="0" stop-color="#202124"/><stop offset="1" stop-color="#07080a"/></radialGradient><linearGradient id="sp-cr" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f3efe8"/><stop offset="1" stop-color="#d5cec3"/></linearGradient><symbol id="sp-plate" overflow="visible"><circle r="17"/><circle r="6"/></symbol><symbol id="sp-dumb" overflow="visible"><path d="M-12 0H12M-12-9V9M12-9V9M-19-5V5M19-5V5"/></symbol><symbol id="sp-kettle" overflow="visible"><circle cy="6" r="13"/><path d="M-8-4V-11Q-8-16 0-16T8-11V-4"/></symbol><symbol id="sp-bar" overflow="visible"><path d="M-26 0H26M-18-12V12M18-12V12M-23-8V8M23-8V8"/></symbol><symbol id="sp-watch" overflow="visible"><circle cy="3" r="14"/><path d="M0 3V-5M-4-17H4M0-17V-11"/></symbol><symbol id="sp-pulse" overflow="visible"><path d="M-24 0H-10L-5-12 3 12 8 0H24"/></symbol><symbol id="sp-cup" overflow="visible"><path d="M-10-15H10V-5Q10 5 0 6Q-10 5-10-5ZM-10-11H-17Q-17-1-9-1M10-11H17Q17-1 9-1M0 6V13M-8 15H8"/></symbol><symbol id="sp-bottle" overflow="visible"><path d="M-8-9H8L7 17H-7ZM-9-9V-14H9V-9M-2-14V-19H4"/></symbol></defs></svg>
+<svg viewBox="0 0 390 844" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><g class="deco"><g transform="translate(40 70) rotate(-25)"><use href="#sp-plate" style="animation-delay:-0.0s"/></g><g transform="translate(140 45) rotate(12)"><use href="#sp-dumb" style="animation-delay:-0.7s"/></g><g transform="translate(250 75) rotate(-1)"><use href="#sp-watch" style="animation-delay:-1.4s"/></g><g transform="translate(355 40) rotate(-14)"><use href="#sp-kettle" style="animation-delay:-2.1s"/></g><g transform="translate(75 170) rotate(23)"><use href="#sp-bar" style="animation-delay:-2.8s"/></g><g transform="translate(325 160) rotate(10)"><use href="#sp-cup" style="animation-delay:-3.5s"/></g><g transform="translate(40 290) rotate(-3)"><use href="#sp-pulse" style="animation-delay:-4.2s"/></g><g transform="translate(350 285) rotate(-16)"><use href="#sp-bottle" style="animation-delay:-4.9s"/></g><g transform="translate(45 430) rotate(21)"><use href="#sp-dumb" style="animation-delay:-5.6s"/></g><g transform="translate(350 420) rotate(8)"><use href="#sp-plate" style="animation-delay:-6.3s"/></g><g transform="translate(50 590) rotate(-5)"><use href="#sp-kettle" style="animation-delay:-7.0s"/></g><g transform="translate(330 570) rotate(-18)"><use href="#sp-pulse" style="animation-delay:-7.7s"/></g><g transform="translate(65 715) rotate(19)"><use href="#sp-cup" style="animation-delay:-8.4s"/></g><g transform="translate(330 710) rotate(-7)"><use href="#sp-watch" style="animation-delay:-9.8s"/></g><g transform="translate(190 160) rotate(-20)"><use href="#sp-bottle" style="animation-delay:-10.5s"/></g><g transform="translate(150 660) rotate(17)"><use href="#sp-plate" style="animation-delay:-11.2s"/></g><g transform="translate(270 645) rotate(4)"><use href="#sp-dumb" style="animation-delay:-11.9s"/></g></g></svg>
+<svg viewBox="0 0 390 844" aria-hidden="true"><g transform="translate(10 130) scale(.95)"><rect class="b" style="--i:0" x="117" y="260" width="27" height="70" rx="8"/><rect class="b" style="--i:1" x="154" y="224" width="27" height="106" rx="8"/><rect class="b" style="--i:2" x="191" y="188" width="27" height="142" rx="8"/><rect class="b" style="--i:3" x="227" y="240" width="27" height="90" rx="8"/><text x="185" y="388">GymTrack</text></g></svg>
+<div class="sp-foot"><div class="sp-line"><i></i></div>v17.5</div>
+</div>
+<script>(()=>{const e=document.getElementById("splash");let seen=false;try{seen=sessionStorage.getItem("gymtrack-splash")==="1";sessionStorage.setItem("gymtrack-splash","1")}catch(_){}if(seen)return e.remove();setTimeout(()=>{e.classList.add("off");setTimeout(()=>e.remove(),600)},3600)})();</script>
   <div class="ambient-bg" aria-hidden="true">
     <div class="orb orb-1"></div>
     <div class="orb orb-2"></div>
@@ -3028,12 +3050,12 @@ summary.btn.new-ex{display:flex;align-items:center;justify-content:center}
 
   function renderProfile() {
     const lib = (tab, title, text) => `<section class="card tappable" data-action="goto" data-tab="${tab}"><div class="row-between"><div class="h2">${title}</div><span class="muted small">все ${chev("right")}</span></div><div class="muted small">${text}</div></section>`;
-    return profileBody(lib("programs", "Упражнения", `Всего: ${state.exercises.length}`) + (state.settings.kbju === false ? "" : lib("foods", "Продукты", `Всего: ${Object.keys(kFoods()).length}`))) + `<p class="muted small" style="text-align:center">v17.2 | 25.12.26</p>`;
+    return profileBody(lib("programs", "Упражнения", `Всего: ${state.exercises.length}`) + (state.settings.kbju === false ? "" : lib("foods", "Продукты", `Всего: ${Object.keys(kFoods()).length}`))) + `<p class="muted small" style="text-align:center">v17.5 | 25.12.26</p>`;
   }
 
   function profileBody(libs) {
     let open = false;
-    try { open = localStorage.getItem("gymtrack-settings-open") === "1"; } catch (_) {}
+    open = !!ui.setOpen;
     const o = open ? " open" : "";
     return `<section class="card">
         <div class="label">Параметры</div>
@@ -3799,8 +3821,8 @@ summary.btn.new-ex{display:flex;align-items:center;justify-content:center}
         qrbox: (vw, vh) => {
           const safeW = Math.max(50, Math.floor(vw));
           const safeH = Math.max(50, Math.floor(vh));
-          const w = Math.min(safeW, Math.max(50, Math.min(340, Math.floor(safeW * 0.9))));
-          const h = Math.min(safeH, Math.max(50, Math.min(220, Math.floor(safeH * 0.84))));
+          const w = Math.min(safeW, Math.max(50, Math.min(960, Math.floor(safeW * 0.8))));
+          const h = Math.min(safeH, Math.max(50, Math.min(500, Math.floor(w * 0.6))));
           return { width: w, height: h };
         },
         disableFlip: false
@@ -3850,9 +3872,10 @@ summary.btn.new-ex{display:flex;align-items:center;justify-content:center}
           const zMin = caps.zoom.min, zMax = caps.zoom.max;
           const steps = [1, 1.5, 2, 2.5].filter((v) => v <= zMax + 0.01 && v >= zMin - 0.01);
           if (steps.length < 2) steps.push(Math.min(zMax, Math.max(zMin, +(zMin + (zMax - zMin) * 0.5).toFixed(1))));
-          let zi = 0;
+          let zi = Math.max(0, steps.indexOf(2) >= 0 ? steps.indexOf(2) : steps.indexOf(1.5));
+          track.applyConstraints({ advanced: [{ zoom: steps[zi] }] }).catch(() => {});
           zBtn.hidden = false;
-          zBtn.textContent = steps[0] + "×";
+          zBtn.textContent = steps[zi] + "×";
           zBtn.onclick = () => {
             zi = (zi + 1) % steps.length;
             const z = Math.min(zMax, Math.max(zMin, steps[zi]));
@@ -3883,7 +3906,7 @@ summary.btn.new-ex{display:flex;align-items:center;justify-content:center}
         }
       } catch (_) {}
 
-      if (msg && !handled) msg.textContent = "Наведите Честный ЗНАК или штрих-код";
+      if (msg && !handled) msg.textContent = "Держите код в 20–30 см от камеры";
     } catch (err) {
       if (mySession !== barSessionId || !msg) return;
       const txt = String((err && (err.message || err.name)) || err || "");
@@ -4157,6 +4180,7 @@ summary.btn.new-ex{display:flex;align-items:center;justify-content:center}
   }
 
   function setTab(tab) {
+    if (tab !== "profile") ui.setOpen = false;
     if (!SCREENS.includes(tab)) return;
     stopBarcodeCamera();
     resetFilters();
@@ -4240,7 +4264,7 @@ summary.btn.new-ex{display:flex;align-items:center;justify-content:center}
         const open = wrap.classList.toggle("open");
         el.classList.toggle("open", open);
         if (el.closest("[data-picker]") && !state.activeWorkout) ui.progOpen = open;
-        if (el.dataset.set) { try { localStorage.setItem("gymtrack-settings-open", open ? "1" : "0"); } catch (_) {} }
+        if (el.dataset.set) ui.setOpen = open;
         if (el.dataset.progs) { try { localStorage.setItem("gymtrack-programs-open", open ? "1" : "0"); } catch (_) {} }
         if (el.dataset.goals) { ui.goalsOpen = open; }
         if (el.dataset.tips) ui.tipsOpen = open;
