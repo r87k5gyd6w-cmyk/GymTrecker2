@@ -880,9 +880,9 @@ html:has(#splash){background:#07080a}
 <svg width="0" height="0" aria-hidden="true"><defs><radialGradient id="sp-bg" cx=".5" cy=".35" r=".75"><stop offset="0" stop-color="#202124"/><stop offset="1" stop-color="#07080a"/></radialGradient><linearGradient id="sp-cr" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f3efe8"/><stop offset="1" stop-color="#d5cec3"/></linearGradient><symbol id="sp-plate" overflow="visible"><circle r="17"/><circle r="6"/></symbol><symbol id="sp-dumb" overflow="visible"><path d="M-12 0H12M-12-9V9M12-9V9M-19-5V5M19-5V5"/></symbol><symbol id="sp-kettle" overflow="visible"><circle cy="6" r="13"/><path d="M-8-4V-11Q-8-16 0-16T8-11V-4"/></symbol><symbol id="sp-bar" overflow="visible"><path d="M-26 0H26M-18-12V12M18-12V12M-23-8V8M23-8V8"/></symbol><symbol id="sp-watch" overflow="visible"><circle cy="3" r="14"/><path d="M0 3V-5M-4-17H4M0-17V-11"/></symbol><symbol id="sp-pulse" overflow="visible"><path d="M-24 0H-10L-5-12 3 12 8 0H24"/></symbol><symbol id="sp-cup" overflow="visible"><path d="M-10-15H10V-5Q10 5 0 6Q-10 5-10-5ZM-10-11H-17Q-17-1-9-1M10-11H17Q17-1 9-1M0 6V13M-8 15H8"/></symbol><symbol id="sp-bottle" overflow="visible"><path d="M-8-9H8L7 17H-7ZM-9-9V-14H9V-9M-2-14V-19H4"/></symbol></defs></svg>
 <svg viewBox="0 0 390 844" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><g class="deco"><g transform="translate(40 70) rotate(-25)"><use href="#sp-plate" style="animation-delay:-0.0s"/></g><g transform="translate(140 45) rotate(12)"><use href="#sp-dumb" style="animation-delay:-0.7s"/></g><g transform="translate(250 75) rotate(-1)"><use href="#sp-watch" style="animation-delay:-1.4s"/></g><g transform="translate(355 40) rotate(-14)"><use href="#sp-kettle" style="animation-delay:-2.1s"/></g><g transform="translate(75 170) rotate(23)"><use href="#sp-bar" style="animation-delay:-2.8s"/></g><g transform="translate(325 160) rotate(10)"><use href="#sp-cup" style="animation-delay:-3.5s"/></g><g transform="translate(40 290) rotate(-3)"><use href="#sp-pulse" style="animation-delay:-4.2s"/></g><g transform="translate(350 285) rotate(-16)"><use href="#sp-bottle" style="animation-delay:-4.9s"/></g><g transform="translate(45 430) rotate(21)"><use href="#sp-dumb" style="animation-delay:-5.6s"/></g><g transform="translate(350 420) rotate(8)"><use href="#sp-plate" style="animation-delay:-6.3s"/></g><g transform="translate(50 590) rotate(-5)"><use href="#sp-kettle" style="animation-delay:-7.0s"/></g><g transform="translate(330 570) rotate(-18)"><use href="#sp-pulse" style="animation-delay:-7.7s"/></g><g transform="translate(65 715) rotate(19)"><use href="#sp-cup" style="animation-delay:-8.4s"/></g><g transform="translate(330 710) rotate(-7)"><use href="#sp-watch" style="animation-delay:-9.8s"/></g><g transform="translate(190 160) rotate(-20)"><use href="#sp-bottle" style="animation-delay:-10.5s"/></g><g transform="translate(150 660) rotate(17)"><use href="#sp-plate" style="animation-delay:-11.2s"/></g><g transform="translate(270 645) rotate(4)"><use href="#sp-dumb" style="animation-delay:-11.9s"/></g></g></svg>
 <svg viewBox="0 0 390 844" aria-hidden="true"><g transform="translate(10 130) scale(.95)"><rect class="b" style="--i:0" x="117" y="260" width="27" height="70" rx="8"/><rect class="b" style="--i:1" x="154" y="224" width="27" height="106" rx="8"/><rect class="b" style="--i:2" x="191" y="188" width="27" height="142" rx="8"/><rect class="b" style="--i:3" x="227" y="240" width="27" height="90" rx="8"/><text x="185" y="388">GymTrack</text></g></svg>
-<div class="sp-foot"><div class="sp-line"><i></i></div>v17.6</div>
+<div class="sp-foot"><div class="sp-line"><i></i></div>v17.7</div>
 </div>
-<script>(()=>{const e=document.getElementById("splash");let seen=false;try{seen=sessionStorage.getItem("gymtrack-splash")==="1";sessionStorage.setItem("gymtrack-splash","1")}catch(_){}if(seen)return e.remove();setTimeout(()=>{e.classList.add("off");setTimeout(()=>e.remove(),1000)},3600)})();</script>
+<script>(()=>{const e=document.getElementById("splash");let seen=false;try{seen=sessionStorage.getItem("gymtrack-splash")==="1";sessionStorage.setItem("gymtrack-splash","1")}catch(_){}if(seen)return e.remove();window.spGo=()=>setTimeout(()=>{e.classList.add("off");setTimeout(()=>e.remove(),1000)},3000)})();</script>
   <div class="ambient-bg" aria-hidden="true">
     <div class="orb orb-1"></div>
     <div class="orb orb-2"></div>
@@ -922,7 +922,7 @@ html:has(#splash){background:#07080a}
     <p style="padding:24px;color:#fff">Для работы GymTrack нужен включённый JavaScript.</p>
   </noscript>
 
-  <script>
+  <script type="text/gymtrack" id="appCode">
   /* Единый стандарт плавности анимаций GymTrack (автоматически применяется ко всем JS/WAAPI анимациям) */
   const GT_EASE = "cubic-bezier(0.4, 0, 0.2, 1)";
   const GT_DUR = 450;
@@ -3065,7 +3065,7 @@ html:has(#splash){background:#07080a}
 
   function renderProfile() {
     const lib = (tab, title, text) => `<section class="card tappable" data-action="goto" data-tab="${tab}"><div class="row-between"><div class="h2">${title}</div><span class="muted small">все ${chev("right")}</span></div><div class="muted small">${text}</div></section>`;
-    return profileBody(lib("programs", "Упражнения", `Всего: ${state.exercises.length}`) + (state.settings.kbju === false ? "" : lib("foods", "Продукты", `Всего: ${Object.keys(kFoods()).length}`))) + `<p class="muted small" style="text-align:center">v17.6 | 25.12.26</p>`;
+    return profileBody(lib("programs", "Упражнения", `Всего: ${state.exercises.length}`) + (state.settings.kbju === false ? "" : lib("foods", "Продукты", `Всего: ${Object.keys(kFoods()).length}`))) + `<p class="muted small" style="text-align:center">v17.7 | 25.12.26</p>`;
   }
 
   function profileBody(libs) {
@@ -5212,5 +5212,6 @@ html:has(#splash){background:#07080a}
 })();
 
 </script>
+<script>(()=>{let done=false;const run=()=>{if(done)return;done=true;const n=document.createElement("script");n.textContent=document.getElementById("appCode").textContent;document.body.appendChild(n);window.spGo&&window.spGo()};requestAnimationFrame(()=>requestAnimationFrame(run));setTimeout(run,400)})();</script>
 </body>
 </html>
