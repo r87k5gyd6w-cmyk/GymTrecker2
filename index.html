@@ -2715,7 +2715,7 @@ summary.btn.new-ex{display:flex;align-items:center;justify-content:center}
 
   function renderProfile() {
     const lib = (tab, title, text) => `<section class="card tappable" data-action="goto" data-tab="${tab}"><div class="row-between"><div class="h2">${title}</div><span class="muted small">все ${chev("right")}</span></div><div class="muted small">${text}</div></section>`;
-    return profileBody(lib("programs", "Упражнения", `Всего: ${state.exercises.length}`) + (state.settings.kbju === false ? "" : lib("foods", "Продукты", `Всего: ${Object.keys(kFoods()).length}`))) + `<p class="muted small" style="text-align:center">v16.2 | 25.12.26</p>`;
+    return profileBody(lib("programs", "Упражнения", `Всего: ${state.exercises.length}`) + (state.settings.kbju === false ? "" : lib("foods", "Продукты", `Всего: ${Object.keys(kFoods()).length}`))) + `<p class="muted small" style="text-align:center">v16.3 | 25.12.26</p>`;
   }
 
   function profileBody(libs) {
@@ -3447,13 +3447,6 @@ summary.btn.new-ex{display:flex;align-items:center;justify-content:center}
         window.Html5QrcodeSupportedFormats.CODE_39
       ] : undefined;
 
-      const inst = new H5Q("kQrReader", {
-        verbose: false,
-        formatsToSupport: fmts,
-        experimentalFeatures: { useBarCodeDetectorIfSupported: true }
-      });
-      qrScanner = inst;
-
       let handled = false;
       const onHit = (text) => {
         if (handled || mySession !== barSessionId || !text) return;
@@ -3463,28 +3456,53 @@ summary.btn.new-ex{display:flex;align-items:center;justify-content:center}
         lookupBarcode(text);
       };
 
-      const cfg = {
+      const makeInst = () => {
+        const el = $("kQrReader");
+        if (el) el.innerHTML = "";
+        const i = new H5Q("kQrReader", {
+          verbose: false,
+          formatsToSupport: fmts,
+          experimentalFeatures: { useBarCodeDetectorIfSupported: true }
+        });
+        qrScanner = i;
+        return i;
+      };
+
+      const cfgBase = {
         fps: 15,
         qrbox: (vw, vh) => {
-          const w = Math.max(200, Math.min(360, Math.floor(vw * 0.92)));
-          const h = Math.max(160, Math.min(240, Math.floor(vh * 0.86)));
+          const safeW = Math.max(50, Math.floor(vw));
+          const safeH = Math.max(50, Math.floor(vh));
+          const w = Math.min(safeW, Math.max(50, Math.min(340, Math.floor(safeW * 0.9))));
+          const h = Math.min(safeH, Math.max(50, Math.min(220, Math.floor(safeH * 0.84))));
           return { width: w, height: h };
         },
         disableFlip: false
       };
 
-      const hdEnv = { facingMode: "environment", width: { ideal: 1920, min: 1280 }, height: { ideal: 1080, min: 720 } };
-      try {
-        await inst.start(hdEnv, cfg, onHit, () => {});
-      } catch (_) {
-        if (mySession !== barSessionId) { try { await inst.stop(); inst.clear(); } catch (_) {} return; }
+      const attempts = [
+        [{ facingMode: "environment" }, { ...cfgBase, videoConstraints: { facingMode: { ideal: "environment" }, width: { ideal: 1920 }, height: { ideal: 1080 } } }],
+        [{ facingMode: "environment" }, cfgBase],
+        [{ facingMode: "user" }, cfgBase]
+      ];
+
+      let inst = null, lastErr = null, started = false;
+      for (const [camCfg, scanCfg] of attempts) {
+        if (mySession !== barSessionId || !$("kQrReader")) return;
+        inst = makeInst();
         try {
-          await inst.start({ facingMode: "environment" }, cfg, onHit, () => {});
-        } catch (_) {
-          if (mySession !== barSessionId) { try { await inst.stop(); inst.clear(); } catch (_) {} return; }
-          await inst.start({ facingMode: "user" }, cfg, onHit, () => {});
+          await inst.start(camCfg, scanCfg, onHit, () => {});
+          started = true;
+          break;
+        } catch (e) {
+          lastErr = e;
+          try { if (inst.isScanning) await inst.stop(); } catch (_) {}
+          try { inst.clear(); } catch (_) {}
+          if (qrScanner === inst) qrScanner = null;
+          if (/NotAllowed|Permission/i.test(String((e && (e.message || e.name)) || e || ""))) break;
         }
       }
+      if (!started) throw lastErr || new Error("Не удалось запустить камеру");
 
       // Если пользователь успел выйти пока камера запускалась — немедленно гасим!
       if (mySession !== barSessionId) {
