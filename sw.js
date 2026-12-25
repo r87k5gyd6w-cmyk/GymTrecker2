@@ -1,8 +1,7 @@
 // GymTrack: запуск из сохранённой копии, обновление в фоне; остальные файлы — сначала сеть
-const CACHE = "gymtrack-v17.12";
+const CACHE = "gymtrack-v18.0";
 self.addEventListener("install", (e) => {
-  self.skipWaiting();
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(["./", "index.html", "app.js?v=17.12"].map((u) => new Request(u, { cache: "reload" })))).catch(() => {}));
+  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(["./", "index.html", "app.js?v=18.0"].map((u) => new Request(u, { cache: "reload" })))).then(() => self.skipWaiting()));
 });
 self.addEventListener("activate", (e) => e.waitUntil(
   caches.keys()
@@ -15,7 +14,14 @@ self.addEventListener("fetch", (e) => {
   // страница открывается сразу из копии (без чёрного экрана), свежая версия скачивается в фоне
   if (req.mode === "navigate") {
     const net = fetch(req, { cache: "no-cache" }).then(async (res) => {
-      if (res.ok) await (await caches.open(CACHE)).put(req, res.clone());
+      if (res.ok) {
+        try {
+          const c = await caches.open(CACHE);
+          const js = (await res.clone().text()).match(/app\.js\?v=[\d.]+/)?.[0];
+          if (js && !(await c.match(js))) await c.add(js);
+          await c.put(req, res.clone());
+        } catch (_) { /* остаётся прежняя копия */ }
+      }
       return res;
     });
     e.waitUntil(net.catch(() => {}));

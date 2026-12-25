@@ -193,9 +193,17 @@
   }
 
   // Приводит данные (из localStorage или импорта) к актуальному виду.
-  function normalize(parsed) {
+  // Чистка импортируемых данных: без разметки, в служебных полях без кавычек
+function safeData(v, key) {
+  if (typeof v === "string") return /^(id|exId|date|type|pick)$/.test(key) ? v.replace(/[<>"'`&]/g, "") : v.replace(/[<>]/g, "");
+  if (Array.isArray(v)) return v.map((x) => safeData(x, key));
+  if (v && typeof v === "object") return Object.fromEntries(Object.entries(v).map(([k, x]) => [k.replace(/[<>"'`]/g, ""), safeData(x, k)]));
+  return v;
+}
+
+function normalize(parsed) {
     const base = defaultState();
-    const p = parsed && typeof parsed === "object" ? parsed : {};
+    const p = parsed && typeof parsed === "object" ? safeData(parsed) : {};
     const arr = (a) => (Array.isArray(a) ? a.filter((x) => x && typeof x === "object") : []);
     const nums = (o, keys) => { const q = { ...o }; keys.forEach((k) => { if (k in q) q[k] = Number(q[k]) || 0; }); return q; };
     const cleanItem = (it) => ({ ...it, sets: arr(it.sets).map((x) => nums(x, ["weight", "reps", "sec", "bw", "coeff", "at"])), ...(it.draftSets ? { draftSets: arr(it.draftSets) } : {}) });
@@ -204,12 +212,16 @@
       activeWorkout: p.activeWorkout && Array.isArray(p.activeWorkout.items) ? { ...p.activeWorkout, items: arr(p.activeWorkout.items).map(cleanItem) } : null,
       history: Array.isArray(p.history)
         ? p.history
-            .filter((h) => h && h.id && typeof h.date === "string")
-            .map((h) => ({ ...nums(h, ["durationMin", "setsCount", "tonnage", "startedAt"]), items: Array.isArray(h.items) ? arr(h.items).filter((it) => Array.isArray(it.sets)).map(cleanItem) : undefined }))
+            .filter((h) => h && typeof h.date === "string")
+            .map((h) => ({ id: String(h.id || uid("h")), ...nums(h, ["durationMin", "setsCount", "tonnage", "startedAt"]), items: Array.isArray(h.items) ? arr(h.items).filter((it) => Array.isArray(it.sets)).map(cleanItem) : undefined }))
         : [],
       programs: Array.isArray(p.programs) ? arr(p.programs) : base.programs,
       goals: Array.isArray(p.goals) ? normalizeGoals(p.goals) : base.goals,
-      exercises: arr(p.exercises).length ? arr(p.exercises) : base.exercises,
+      exercises: arr(p.exercises).length ? arr(p.exercises).map((e) => {
+        const q = { ...e, id: String(e.id || uid("ex")), name: String(e.name || "").trim() || "Без названия", coeff: Number(e.coeff) || 1 };
+        if (Array.isArray(q.shares)) q.shares = q.shares.filter(Array.isArray); else delete q.shares;
+        return q;
+      }) : base.exercises,
       bodyLog: arr(p.bodyLog).filter((b) => typeof b.date === "string" && ["weight", "waist", "chest", "biceps"].includes(b.type) && Number(b.value) > 0).map((b) => ({ id: String(b.id || uid("b")), date: b.date, type: b.type, value: Number(b.value) }))
     };
     out.settings = { ...base.settings, ...(p.settings || {}) };
@@ -228,7 +240,7 @@
       out.history.forEach((h) => (h.items || []).forEach(rename));
       (out.activeWorkout?.items || []).forEach(rename);
     }
-    if (!(p.libVersion >= 2) && !out.exercises.some((e) => e.name.toLowerCase() === "планка")) {
+    if (!(p.libVersion >= 2) && !out.exercises.some((e) => typeof e.name === "string" && e.name.toLowerCase() === "планка")) {
       out.exercises.push({ id: "ex_plank", name: "Планка", muscle: "Пресс", type: "time", coeff: 1 });
     }
     if (!(p.libVersion >= 4)) {
@@ -326,13 +338,19 @@
     }
   }
 
+  function syncWeight() {
+    const last = (state.bodyLog || []).filter((b) => b.type === "weight").reduce((a, b) => (!a || b.date >= a.date ? b : a), null);
+    if (last) state.profile.weight = last.value;
+  }
   function saveState() {
     histCache = null;
-    if (locked) return;
+    if (locked) return false;
     try {
       localStorage.setItem(STORAGE_KEY, pack(state));
+      return true;
     } catch (e) {
       showError("Не удалось сохранить данные: " + e.message);
+      return false;
     }
   }
 
@@ -373,7 +391,10 @@
   const toastAway = { opacity: 0, transform: "translateY(28px) scale(0.92)" };
   const toastHere = { opacity: 1, transform: "none" };
 
+  let toastLabel = "";
   function toast(text, actionLabel, fn, ms) {
+    if (!fn && toastAction) { $("toastText").textContent = `${toastLabel}. ${text}`; return; }
+    if (fn) toastLabel = text;
     if (!fn && toastAction) { $("toastText").textContent = text; return; } // «Отменить» живёт все 5 секунд
     clearTimeout(toastTimer);
     toastAction = fn || null;
@@ -684,7 +705,7 @@
     ui.goalsOpen = true;
     render();
     const el = $("gfTitle");
-    if (el) setTimeout(() => el.isConnected && el.scrollIntoView({ block: "center", behavior: state.settings.animations === false ? "auto" : "smooth" }), 620);
+    if (el) setTimeout(() => el.isConnected && el.scrollIntoView({ block: "center", behavior: motionOff() ? "auto" : "smooth" }), 620);
   }
 
   function renderGoalForm() {
@@ -868,6 +889,7 @@
     const items = (prog ? prog.exercises : []).map((id) => exById(id)).filter(Boolean).map((ex, n) => ({ ...makeItem(ex), collapsed: n > 0, draftSets: Array.from({ length: Math.min(20, Math.max(1, parseInt(planOf(prog, ex.id).s, 10) || 3)) }, () => ({ w: "", r: "" })) }));
     state.activeWorkout = { id: uid("w"), title: prog ? prog.name : "Свободная тренировка", startedAt: Date.now(), lastSetAt: null, items };
     ui.drafts = {};
+    ui.oneHand = false;
     ui.tab = "workout";
     saveState();
     screenShift(1, () => { render(); window.scrollTo(0, 0); });
@@ -880,7 +902,7 @@
     if (aw && !locked && isoFromTs(aw.startedAt) < todayISO() && Date.now() - (aw.lastSetAt || aw.startedAt) > 2 * 3600000) finishWorkout(true);
   }
   setInterval(autoFinish, 30000);
-  document.addEventListener("visibilitychange", () => { if (!document.hidden) autoFinish(); });
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) autoFinish(); else if (!locked) saveCheckpoint(); });
 
   function addSet(i, k = 0) {
     const aw = state.activeWorkout;
@@ -908,7 +930,7 @@
     delete ui.drafts[i];
     saveState();
     render();
-    toast("Подход удалён", "Отменить", () => it.sets.splice(j, 0, removed));
+    toast("Подход удалён", ui.oneHand ? "Вернуть" : "Отменить", () => it.sets.splice(j, 0, removed));
   }
 
   function removeItem(i) {
@@ -1013,7 +1035,12 @@
   }
 
   function finishWorkout(auto) {
+    hideToast();
+    const cur = state.activeWorkout;
+    const prevAt = cur && (cur.lastSetAt || cur.startedAt), t0 = Date.now();
     creditDrafts();
+    // при автозавершении дозаписанные строки не удлиняют тренировку
+    if (auto && cur) cur.items.forEach((it) => it.sets.forEach((x) => { if (x.at >= t0) x.at = prevAt; }));
     const aw = state.activeWorkout;
     if (!aw) return;
     const widget = activeWidget();
@@ -1052,6 +1079,7 @@
   function cancelWorkout() {
     const aw = state.activeWorkout;
     if (!aw) return;
+    const hasData = state.activeWorkout.items.some((it) => it.sets.length || (it.draftSets || []).some((d) => d.w || d.r));
     const discard = () => {
       const widget = activeWidget();
       state.activeWorkout = null;
@@ -1059,6 +1087,7 @@
       saveState();
       leaveWorkout(widget);
     };
+    if (!hasData) return discard();
     if (!aw.items.some((it) => it.sets.length)) discard();
     else ask("Отменить тренировку? Введённые подходы будут потеряны.", "Отменить тренировку", discard);
   }
@@ -1117,6 +1146,69 @@
     </section>`;
   }
 
+  /* ------------------- Режим «в одной руке» ------------------- */
+  const WH = 62;
+  const oneItem = () => { const l = state.activeWorkout?.items || []; return l.find((it) => !it.collapsed) || l[0]; };
+  const oneSwitch = () => `<button class="oh-sw" data-action="one" role="switch" aria-checked="${!!ui.oneHand}">в одной руке<i></i></button>`;
+  function wheelVals(v, step, max) {
+    const out = [];
+    for (let x = +(v % step).toFixed(2); x <= Math.max(max, v + step * 20); x = +(x + step).toFixed(2)) out.push(x);
+    return out;
+  }
+  const repStep = (it) => (typeOf(it) === "time" ? 5 : 1);
+  function renderOne() {
+    const it = oneItem();
+    if (ui.one?.exId !== it.exId) {
+      const d = it.draftSets?.[0] || {}, s = lastSet(it) || {};
+      ui.one = { exId: it.exId, w: parseNum(d.w) > 0 ? parseNum(d.w) : s.weight || 0, r: Math.floor(parseNum(d.r)) > 0 ? Math.floor(parseNum(d.r)) : (typeOf(it) === "time" ? s.sec : s.reps) || 0 };
+    }
+    const isBody = typeOf(it) === "bodyweight", isTime = typeOf(it) === "time", hint = dumbbellHint(it);
+    const wheel = (k, label, vals) => `<div class="oh-glass oh-col"><div class="label">${label}</div><div class="oh-wheel" data-wheel="${k}" tabindex="0" aria-label="${label}">${vals.map((v) => `<div data-v="${v}">${k === "w" ? fmtW(v) : v}</div>`).join("")}</div></div>`;
+    const sets = it.sets.map((s, j) => `<div class="oh-set"><span class="muted">Подход ${j + 1}</span><b>${esc(setShort(s, isBody))}</b></div>`).slice(-3).join("");
+    const chip = (k, d) => `<button class="btn secondary" data-action="one-step" data-k="${k}" data-d="${d}" aria-label="${k === "r" ? (isTime ? "Секунды" : "Повторы") : "Вес"} ${d > 0 ? "+" : "−"}${fmtW(Math.abs(d))}">${d > 0 ? "+" : "−"}${fmtW(Math.abs(d))}</button>`;
+    return `<div class="oh">
+      <div class="oh-glass oh-head"><strong>${esc(it.name)}</strong>${hint ? `<span class="pill">${hint}</span>` : ""}
+        <div class="oh-row"><span class="muted">Подход ${it.sets.length + 1}</span>${oneSwitch()}</div></div>
+      <div class="oh-glass">${sets || `<div class="oh-set muted">Пока нет подходов</div>`}</div>
+      <div class="oh-wheels">${wheel("r", isTime ? "секунды" : "повторения", wheelVals(ui.one.r, repStep(it), isTime ? 600 : 100))}${wheel("w", isBody || isTime ? "+ вес, кг" : "вес, кг", wheelVals(ui.one.w, 2.5, 300))}</div>
+      <div class="oh-chips">${chip("r", -repStep(it))}${chip("r", repStep(it))}${chip("w", -2.5)}${chip("w", 2.5)}</div>
+      <div class="oh-bottom"><button class="btn" data-action="one-save">Записать подход</button><button class="btn secondary" data-action="one-undo" aria-label="Удалить последний подход" ${it.sets.length ? "" : "disabled"}>✕</button></div>
+    </div>`;
+  }
+  function wheelSet(el, v) {
+    const rows = [...el.children], n = rows.findIndex((c) => Number(c.dataset.v) === v);
+    if (n >= 0) el.scrollTop = n * WH;
+  }
+  function mountOne() {
+    $("view").querySelectorAll("[data-wheel]").forEach((el) => {
+      const k = el.dataset.wheel;
+      const mark = () => {
+        const c = el.children[Math.max(0, Math.min(el.children.length - 1, Math.round(el.scrollTop / WH)))];
+        el.querySelector(".sel")?.classList.remove("sel");
+        c.classList.add("sel");
+        ui.one[k] = Number(c.dataset.v);
+      };
+      wheelSet(el, ui.one[k]);
+      mark();
+      el.addEventListener("scroll", mark, { passive: true });
+    });
+  }
+  function toggleOne() {
+    if (!oneItem()) { flash("Сначала добавьте упражнение"); return; }
+    const view = $("view");
+    const swap = () => { ui.oneHand = !ui.oneHand; ui.one = null; drawnTab = ""; render(); window.scrollTo(0, 0); };
+    if (still()) { swap(); return; }
+    view.animate([{ opacity: 1, transform: "none" }, { opacity: 0, transform: "scale(0.95)" }], { duration: 180, easing: GT_EASE, fill: "forwards" })
+      .finished.then((a) => { swap(); a.cancel(); view.animate([{ opacity: 0, transform: "scale(1.05)" }, { opacity: 1, transform: "none" }], { duration: 420, easing: GT_EASE }); });
+  }
+  function oneSave() {
+    const it = oneItem(), i = state.activeWorkout.items.indexOf(it);
+    const d = { w: ui.one.w > 0 ? String(ui.one.w) : "", r: ui.one.r > 0 ? String(ui.one.r) : "" };
+    it.draftSets ||= [];
+    if (it.draftSets[0]) Object.assign(it.draftSets[0], d); else it.draftSets.push(d);
+    addSet(i, 0);
+  }
+
   function renderActive(aw) {
     if (!aw) return "";
     const p = !!aw.pausedAt;
@@ -1125,7 +1217,7 @@
         <div class="row-between" style="align-items:center"><div class="workout-hero-top">Начало в ${startTime(aw.startedAt)}</div><span class="pill">${esc(aw.title)}</span></div>
         <div class="workout-hero-row mt-s"><div class="workout-timer-big" id="workoutTimer">${clock(elapsedSec(aw))}</div>
           <div class="circle-controls">${circle("pause", "pause" + (p ? " is-paused" : ""), p ? "M8 5v14l11-7z" : "M7 5h4v14H7zM13 5h4v14h-4z", p ? "Продолжить" : "Пауза")}${circle("finish", "finish", "M9 16.2 4.8 12l-1.4 1.4L9 19 21 7l-1.4-1.4z", "Завершить")}</div></div>
-        <div class="mt-s" style="padding-top:10px;border-top:1px solid var(--line)"><strong>Выполнено упражнений ${aw.items.filter((it) => it.sets.length).length} из ${aw.items.length}</strong></div>
+        <div class="mt-s" style="padding-top:10px;border-top:1px solid var(--line)"><div class="oh-row"><strong>Выполнено упражнений ${aw.items.filter((it) => it.sets.length).length} из ${aw.items.length}</strong>${oneSwitch()}</div></div>
       </section>
       ${aw.items.map(renderItem).join("") || `<section class="card" data-key="empty"><p class="empty">Добавьте первое упражнение.</p></section>`}
       <button class="btn secondary mt-s" data-key="add" data-action="goto" data-tab="pick">+ Упражнение</button>
@@ -1244,7 +1336,7 @@
         if (ui.editEx === e.id) return exerciseEditor(e);
         return `<div class="ex-item">
           <details style="flex:1;min-width:0"><summary style="cursor:pointer;display:flex;justify-content:space-between;gap:8px;min-height:44px;align-items:center"><strong>${esc(e.name)}</strong><span class="chevron">${chev("right")}</span></summary>
-            ${muscleText(e) ? `<div class="muted small mt-s">${muscleText(e)}</div>` : ""}<div class="mt-s ex-meta"><span class="pill pill-sm">${esc(e.muscle)}</span> <span class="pill pill-sm">кф ×${fmt(e.coeff)}</span> <button class="btn secondary sm" data-action="ex-edit" data-id="${esc(e.id)}">Изм.</button></div></details>
+            ${muscleText(e) ? `<div class="muted small mt-s">${muscleText(e)}</div>` : ""}<div class="mt-s ex-meta"><span class="pill pill-sm">${esc(e.muscle)}</span> <span class="pill pill-sm">кф ×${fmtW(e.coeff)}</span> <button class="btn secondary sm" data-action="ex-edit" data-id="${esc(e.id)}">Изм.</button></div></details>
           ${btn ? `<div class="ex-actions">${btn}</div>` : ""}
         </div>`;
       })
@@ -1262,7 +1354,7 @@
       <label class="field-label" for="newExType">Тип</label>
       <select id="newExType"><option value="weight">С отягощением</option><option value="bodyweight">Со своим весом</option><option value="time">На время</option></select>
       <label class="field-label" for="newExCoeff">Коэффициент тоннажа</label>
-      <input id="newExCoeff" type="text" inputmode="decimal" step="0.05" min="0.1" value="1" />
+      <input id="newExCoeff" type="text" inputmode="decimal" step="0.05" min="0.1" value="" placeholder="авто" />
       ${sharesEditor([])}
       <button class="btn" data-action="add-custom-ex">Сохранить упражнение</button>
     </details>
@@ -1651,18 +1743,20 @@
 
   function saveHistory() {
     const d = ui.draft;
-    d.items = (d.items || []).filter((it) => it.sets.length);
-    const sets = d.items.flatMap((it) => it.sets);
+    const items = (d.items || []).filter((it) => it.sets.length);
+    const sets = items.flatMap((it) => it.sets);
     if (!sets.length) { flash("Нет подходов — удалите тренировку целиком"); return; }
     if (!d.date || sets.some((x) => x.weight < 0 || !((x.sec || x.reps) > 0))) { flash("Проверьте дату, вес и повторы"); return; }
+    if (items.some((it) => typeOf(it) === "weight" && it.sets.some((x) => !(x.weight > 0)))) { flash("Укажите вес"); return; }
+    d.items = items;
     d.setsCount = sets.length;
     d.tonnage = Math.round(d.items.reduce((a, it) => a + itemTonnage(it), 0));
     state.history[state.history.findIndex((h) => h.id === d.id)] = d;
     ui.draft = null;
-    saveState();
+    const ok = saveState();
     saveCheckpoint();
     render();
-    flash("Изменения сохранены");
+    if (ok) flash("Изменения сохранены");
   }
 
   function calendarBlock() {
@@ -2143,7 +2237,7 @@
 
   function renderProfile() {
     const lib = (tab, title, text) => `<section class="card tappable" data-action="goto" data-tab="${tab}"><div class="row-between"><div class="h2">${title}</div><span class="muted small">все ${chev("right")}</span></div><div class="muted small">${text}</div></section>`;
-    return profileBody(lib("programs", "Упражнения", `Всего: ${state.exercises.length}`) + (state.settings.kbju === false ? "" : lib("foods", "Продукты", `Всего: ${Object.keys(kFoods()).length}`))) + `<p class="muted small" style="text-align:center">v17.12 | 25.12.26</p>`;
+    return profileBody(lib("programs", "Упражнения", `Всего: ${state.exercises.length}`) + (state.settings.kbju === false ? "" : lib("foods", "Продукты", `Всего: ${Object.keys(kFoods()).length}`))) + `<p class="muted small" style="text-align:center">v17.14 | 25.12.26</p>`;
   }
 
   function profileBody(libs) {
@@ -2197,7 +2291,8 @@
     reader.onerror = () => showError("Не удалось прочитать файл");
     reader.onload = () => {
       try {
-        const parsed = JSON.parse(String(reader.result));
+        let parsed = JSON.parse(String(reader.result));
+        if (parsed && parsed.schema !== undefined && parsed.data) parsed = parsed.data;
         if (!parsed || typeof parsed !== "object" || !Array.isArray(parsed.history)) throw new Error("это не резервная копия GymTrack");
         if (parsed.history.some((h) => !h || !/^\d{4}-\d{2}-\d{2}$/.test(h.date))) throw new Error("в файле есть тренировки с некорректной датой");
         ask(`Заменить текущие данные? Тренировок сейчас: ${state.history.length}, в файле: ${parsed.history.length}.`, "Заменить", () => {
@@ -2228,7 +2323,7 @@
 
   function resetStorage() {
     ask("Удалить все данные на этом устройстве? Это действие нельзя отменить.", "Удалить", () => {
-      try { [STORAGE_KEY, CHECKPOINT_KEY, BROKEN_KEY, K_KEY].forEach((k) => localStorage.removeItem(k)); } catch (_) { /* ignore */ }
+      try { [STORAGE_KEY, CHECKPOINT_KEY, BROKEN_KEY, K_KEY, K_KEY + "_broken"].forEach((k) => localStorage.removeItem(k)); } catch (_) { /* ignore */ }
       locked = false;
       state = defaultState();
       kb.data = kEmpty();
@@ -2256,7 +2351,7 @@
     const [fav, touch] = ICONS[light ? "light" : "dark"];
     document.querySelectorAll('link[rel="icon"]').forEach((l) => { if (l.getAttribute("href") !== fav) l.href = fav; });
     const at = document.querySelector('link[rel="apple-touch-icon"]');
-    if (at.getAttribute("href") !== touch) at.href = touch;
+    if (at && at.getAttribute("href") !== touch) at.href = touch;
     root.dataset.animations = state.settings.animations === false ? "off" : "on";
     root.dataset.glass = state.settings.liquidGlass === false ? "off" : "on";
     document.querySelector('meta[name="theme-color"]').content = t === "graphite" ? "#000000" : light ? "#f2f2f7" : "#000000";
@@ -2514,12 +2609,16 @@
   const kShift = (iso, n) => { const d = new Date(iso + "T12:00:00"); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
   const kFrom = () => { const t = todayISO(), a = t.slice(0, 7) + "-01", b = kShift(t, -13); return a < b ? a : b; };
   const kClean = (d) => {
-    const o = { ...kEmpty(), ...(d && typeof d === "object" ? d : {}) }, from = kFrom();
+    const o = { ...kEmpty(), ...(d && typeof d === "object" ? safeData(d) : {}) }, from = kFrom();
     o.days = Object.fromEntries(Object.entries(o.days || {}).filter(([k, v]) => k >= from && Array.isArray(v)));
     o.water = Object.fromEntries(Object.entries(o.water || {}).filter(([k]) => k >= from));
     return o;
   };
-  const kLoad = () => { try { return kClean(JSON.parse(localStorage.getItem(K_KEY))); } catch (_) { return kEmpty(); } };
+  const kLoad = () => {
+    let raw = null;
+    try { raw = localStorage.getItem(K_KEY); return kClean(JSON.parse(raw)); }
+    catch (_) { try { if (raw) localStorage.setItem(K_KEY + "_broken", raw); } catch (__) {} return kEmpty(); }
+  };
   const kb = { data: kLoad(), day: "", open: "", meal: "", food: "" };
   const kSave = () => { try { kb.data = kClean(kb.data); localStorage.setItem(K_KEY, JSON.stringify(kb.data)); } catch (_) { showError("Не удалось сохранить дневник питания"); } };
   const kFoods = () => Object.fromEntries(Object.entries({ ...K_BASE, ...kb.data.foods }).filter(([n]) => !kb.data.hidden.includes(n)));
@@ -2554,6 +2653,7 @@
   }
   function renderFood() {
     const today = todayISO();
+    if (kb.seen !== today) { kb.seen = today; kb.day = today; }
     if (!kb.day || kb.day < kFrom() || kb.day.slice(0, 7) > today.slice(0, 7)) kb.day = today;
     const [y, m] = today.split("-").map(Number), g = kGoal(), list = kb.data.days[kb.day] || [];
     const eaten = Math.round(kSum(list, 0)), over = eaten > g.k * 1.05;
@@ -2661,8 +2761,8 @@
   function kRecipeSave() {
     const { old, items } = kb.draft, name = $("kRName").value.trim();
     if (!name) return $("kRName").focus();
-    if (!items.length) return showError("Добавьте хотя бы один ингредиент");
-    if (name !== old && kFoods()[name]) return showError("Блюдо с таким названием уже есть");
+    if (!items.length) return flash("Добавьте хотя бы один ингредиент");
+    if (name !== old && kFoods()[name]) return flash("Блюдо с таким названием уже есть");
     const w = parseNum($("kRW").value), total = w > 0 ? w : items.reduce((a, x) => a + x.g, 0);
     if (old && old !== name) { delete kb.data.foods[old]; delete kb.data.recipes[old]; kb.data.fav = kb.data.fav.map((n) => (n === old ? name : n)); }
     kb.data.hidden = kb.data.hidden.filter((n) => n !== name);
@@ -2673,7 +2773,7 @@
   function kStore(pre, old) {
     const name = $(pre + "Name").value.trim();
     if (!name) return $(pre + "Name").focus();
-    if (name !== old && kFoods()[name]) return showError("Блюдо с таким названием уже есть");
+    if (name !== old && kFoods()[name]) return flash("Блюдо с таким названием уже есть");
     const portion = kFoods()[old]?.[4] || 0;
     if (old && old !== name) {
       delete kb.data.foods[old];
@@ -2816,10 +2916,12 @@
     const timeoutId = ctrl ? setTimeout(() => ctrl.abort(), 12000) : 0;
 
     try {
+      const mine = barSessionId;
       const res = await fetch(`https://world.openfoodfacts.org/api/v0/product/${encodeURIComponent(clean)}.json`, ctrl ? { signal: ctrl.signal } : undefined);
-      if (timeoutId) clearTimeout(timeoutId);
       setScanProgress(92, "Обработка данных...");
       const data = await res.json();
+      if (mine !== barSessionId) return;
+      if (timeoutId) clearTimeout(timeoutId);
       clearInterval(scanProgTimer); scanProgTimer = 0;
 
       if (!data || data.status !== 1 || !data.product) {
@@ -2829,7 +2931,10 @@
       }
       const pr = data.product, nu = pr.nutriments || {};
       const name = String(pr.product_name_ru || pr.product_name || pr.brands || ("Товар " + clean)).trim().slice(0, 60);
-      const kcal = Math.round(Number(nu["energy-kcal_100g"] || nu["energy-kcal"] || (Number(nu.energy_100g) / 4.184) || 0));
+      const kj = Number(nu.energy_100g);
+        const rawKcal = nu["energy-kcal_100g"] ?? (Number.isFinite(kj) ? kj / 4.184 : undefined);
+        if (rawKcal === undefined) { setScanProgress(null); if ($("kScanMsg")) $("kScanMsg").textContent = "В базе нет КБЖУ этого продукта — добавьте вручную."; return; }
+        const kcal = Math.max(0, Math.round(Number(rawKcal) || 0));
       const p = Math.round((Number(nu.proteins_100g) || 0) * 10) / 10;
       const f = Math.round((Number(nu.fat_100g) || 0) * 10) / 10;
       const c = Math.round((Number(nu.carbohydrates_100g) || 0) * 10) / 10;
@@ -3093,6 +3198,7 @@
     kb.data.goal = oldGoal; state.profile.weight = oldW;
     $("kPreview").textContent = `ккал ${g.k} · Б ${g.p} · Ж ${g.f} · У ${g.c}` + (g.k < g.bmr ? ". Это ниже базового обмена: выберите меньший дефицит." : "");
   }
+  document.addEventListener("change", (e) => { if (e.target.closest("#kModal") && $("kPreview")) kPreview(); });
   document.addEventListener("input", (e) => {
     const id = e.target.id;
     if (id === "kRFind") { kb.draft.pick = ""; $("kRFound").innerHTML = kMatches(e.target.value); }
@@ -3133,9 +3239,13 @@
     else if (a === "scanReset") resetBarcodeScan();
     else if (a === "scanAdd" && kb.scanned) {
       const p = kb.scanned;
-      if (!kFoods()[p.name]) kb.data.foods[p.name] = [p.v[0], p.v[1], p.v[2], p.v[3], 100];
+      const same = (v) => !!v && p.v.every((x, i) => x === v[i]);
+      let name = p.name;
+      if (kFoods()[name] && !same(kFoods()[name])) name = `${p.name} (${p.code})`;
+      kb.data.hidden = kb.data.hidden.filter((n) => n !== name);
+      if (!same(kFoods()[name])) kb.data.foods[name] = [...p.v, 100];
       kSave();
-      kAmount(p.name);
+      kAmount(name);
     }
     else if (a === "fast") kModal(`<div class="h2">Быстрые калории</div>${["Калории", "Белки, г", "Жиры, г", "Углеводы, г"].map((l, i) => kField("kQ" + i, l, "")).join("")}<button type="button" class="btn" data-k="putFast">Добавить</button>`, "back");
     else if (a === "putFast") {
@@ -3189,7 +3299,7 @@
     else if (a === "mealPut") {
       const name = $("kMName").value.trim(), { i, items } = kb.draft;
       if (!name) return $("kMName").focus();
-      if (!items.length) return showError("Добавьте хотя бы один продукт");
+      if (!items.length) return flash("Добавьте хотя бы один продукт");
       if (i < 0) kb.data.meals.push({ name, items }); else kb.data.meals[i] = { name, items };
       kSave(); kClose(); render(); flash("Приём пищи сохранён");
     }
@@ -3223,6 +3333,8 @@
     } else if (a === "saveFood") {
       const name = $("kName").value.trim();
       if (!name) return $("kName").focus();
+      if (Object.hasOwn(kb.data.foods, name) && kb.editing !== name) { flash("Блюдо с таким названием уже есть"); return; }
+      kb.data.hidden = (kb.data.hidden || []).filter((n) => n !== name);
       kb.data.foods[name] = [...[0, 1, 2, 3].map((i) => Math.max(0, parseNum($("k" + i).value) || 0)), 0];
       if (kb.editing && kb.editing !== name) delete kb.data.foods[kb.editing];
       kSave();
@@ -3237,7 +3349,7 @@
 
   function render() {
     if (ui.tab !== filterTab) { resetFilters(); filterTab = ui.tab; }
-    const moving = ui.tab === "workout" && drawnTab === "workout" && !!state.activeWorkout && !still();
+    const moving = ui.tab === "workout" && drawnTab === "workout" && !!state.activeWorkout && !ui.oneHand && !still();
     const workoutBefore = moving ? workoutSnapshot() : null;
     const oldHero = document.querySelector("#view .active-workout.running");
     const glow = oldHero ? Number(getComputedStyle(oldHero, "::after").opacity) : 0;
@@ -3253,7 +3365,10 @@
     renderNav();
     $("title").textContent = TAB_TITLES[ui.tab];
     const view = $("view");
-    if (ui.tab === "workout") view.innerHTML = renderActive(state.activeWorkout);
+    const one = ui.tab === "workout" && ui.oneHand && !!oneItem();
+    document.body.classList.toggle("one-hand", one);
+    if (one) { view.innerHTML = renderOne(); mountOne(); }
+    else if (ui.tab === "workout") view.innerHTML = renderActive(state.activeWorkout);
     else if (ui.tab === "programs") view.innerHTML = `<button class="btn secondary sm" data-action="goto" data-tab="${parentTab()}" style="margin-bottom:12px">${chev("left")} Назад</button>` + renderPrograms();
     else if (ui.tab === "progress") view.innerHTML = renderProgress();
     else if (ui.tab === "records") view.innerHTML = renderRecords();
@@ -3262,7 +3377,7 @@
     else if (ui.tab === "history") view.innerHTML = renderHistory();
     else if (ui.tab === "pick") view.innerHTML = renderPick();
     else if (ui.tab === "profile") view.innerHTML = renderProfile();
-    else if (ui.tab === "food") { const x = $("kDays")?.scrollLeft; view.innerHTML = renderFood(); const d = $("kDays"); d.scrollLeft = x ?? d.querySelector(`[data-v="${kb.day}"]`).offsetLeft - d.clientWidth / 2; }
+    else if (ui.tab === "food") { const x = $("kDays")?.scrollLeft; view.innerHTML = renderFood(); const d = $("kDays"); d.scrollLeft = x ?? (d.querySelector(`[data-v="${kb.day}"]`)?.offsetLeft ?? d.clientWidth / 2) - d.clientWidth / 2; }
     else if (ui.tab === "foods") view.innerHTML = renderFoods();
     else view.innerHTML = renderHome();
     if (ui.tab === "records" && ui.recSearch) $("recSearch")?.dispatchEvent(new Event("input", { bubbles: true }));
@@ -3337,6 +3452,16 @@
         setTab(el.dataset.tab);
         break;
       case "start": startWorkout(id || null); break;
+      case "one": toggleOne(); break;
+      case "one-save": oneSave(); break;
+      case "one-undo": { const it = oneItem(); deleteSet(state.activeWorkout.items.indexOf(it), it.sets.length - 1); break; }
+      case "one-step": {
+        const k = el.dataset.k, w = $("view").querySelector(`[data-wheel="${k}"]`);
+        const v = +(ui.one[k] + Number(el.dataset.d)).toFixed(2);
+        wheelSet(w, v);
+        if (w.querySelector(`[data-v="${v}"]`)) ui.one[k] = v;
+        break;
+      }
       case "add-set": addSet(i, Number(el.dataset.k)); break;
       case "add-draft": state.activeWorkout.items[i].draftSets.push({ w: "", r: "" }); saveState(); render(); break;
       case "del-draft": {
@@ -3374,16 +3499,16 @@
         const date = $("blDate")?.value || todayISO();
         if (!(val > 0)) { flash("Укажите значение больше нуля"); return; }
         (state.bodyLog ||= []).push({ id: uid("b"), date, type, value: val });
-        if (type === "weight") state.profile.weight = val;
-        saveState(); render(); flash("Замер сохранён");
+        if (type === "weight") syncWeight();
+        const ok = saveState(); render(); if (ok) flash("Замер сохранён");
         break;
       }
       case "body-del": {
         const idx = (state.bodyLog || []).findIndex((b) => b.id === id);
         if (idx < 0) return;
         const [removed] = state.bodyLog.splice(idx, 1);
-        saveState(); render();
-        toast("Замер удалён", "Отменить", () => state.bodyLog.splice(idx, 0, removed));
+        syncWeight(); saveState(); render();
+        toast("Замер удалён", "Отменить", () => { state.bodyLog.splice(idx, 0, removed); syncWeight(); });
         break;
       }
       case "cal-nav": ui.calMonth = el.dataset.month; ui.histDate = ""; render(); break;
@@ -3550,7 +3675,8 @@
         if (!name) { flash("Введите название упражнения"); return; }
         if (state.exercises.some((x) => x.name.toLowerCase() === name.toLowerCase())) { flash("Такое упражнение уже есть"); return; }
         const type = $("newExType").value;
-        const coeff = parseNum($("newExCoeff").value) || inferCoeff(name, type);
+        const raw = parseNum($("newExCoeff").value);
+        const coeff = raw > 0 ? raw : inferCoeff(name, type);
         const newShares = readShares(e.target.closest(".new-box") || document);
         const created = { id: uid("ex"), name, muscle: $("newExMuscle").value, type, coeff };
         if (newShares.length && shareKey(newShares) !== shareKey(defShares(name))) created.shares = newShares;
@@ -3569,8 +3695,8 @@
       case "hist-save": saveHistory(); break;
       case "hist-del-set": ui.draft.items[i].sets.splice(j, 1); render(); break;
       case "hist-add-set": {
-        const sets = ui.draft.items[i].sets;
-        sets.push({ ...(sets[sets.length - 1] || { weight: 0, reps: 1, coeff: ui.draft.items[i].coeff, bw: 0 }) });
+        const it = ui.draft.items[i], sets = it.sets, last = sets[sets.length - 1], type = typeOf(it);
+        sets.push(last ? { ...last } : { weight: 0, reps: type === "time" ? 0 : 1, ...(type === "time" ? { sec: 1 } : {}), coeff: it.coeff, bw: type === "bodyweight" ? Number(state.profile.weight) || 0 : 0 });
         render();
         break;
       }
@@ -3615,11 +3741,13 @@
       case "reset": resetStorage(); break;
       case "restore": restoreCheckpoint(); break;
       case "fresh":
-        locked = false;
-        state = defaultState();
-        $("errorBanner").innerHTML = "";
-        saveState();
-        render();
+        ask("Стереть все данные и начать с чистого дневника? Отменить это нельзя.", "Стереть", () => {
+          locked = false;
+          state = defaultState();
+          $("errorBanner").innerHTML = "";
+          saveState();
+          render();
+        });
         break;
     }
   });
@@ -3745,15 +3873,18 @@
       t.value = "";
     } else if (t.dataset && t.dataset.profile) {
       const v = parseNum(t.value);
-      if (t.dataset.profile === "weight") state.profile.weight = v > 0 ? v : 80;
+      if (t.dataset.profile === "weight") {
+        if (!(v >= 30 && v <= 300)) { t.value = state.profile.weight; flash("Проверьте вес"); return; }
+        state.profile.weight = v;
+      }
       saveState();
     }
   });
 
   document.addEventListener("focusin", (e) => {
     const t = e.target;
-    if (!t.matches('input[inputmode="decimal"], input[inputmode="numeric"]')) return;
-    setTimeout(() => t.setSelectionRange(t.value.length, t.value.length), 50);
+    if (!t.matches('input[inputmode="decimal"], input[inputmode="numeric"]') || t.type === "number") return;
+    setTimeout(() => { if (t.isConnected && document.activeElement === t) t.setSelectionRange(t.value.length, t.value.length); }, 50);
   });
 
   document.addEventListener("pointerdown", (e) => {
@@ -3920,7 +4051,7 @@
   $("app").addEventListener("touchstart", (e) => {
     const p = e.touches[0];
     const blocked = e.touches.length > 1 || p.clientX < 24 || p.clientX > window.innerWidth - 24 ||
-      e.target.closest("input, select, textarea, svg, .seg, .k-days, [data-drag], [data-cal]");
+      e.target.closest("input, select, textarea, svg, .seg, .k-days, [data-drag], [data-cal], .oh");
     swipe = blocked ? null : { x: p.clientX, y: p.clientY, t: e.timeStamp, scroll: window.scrollY };
   }, { passive: true });
   $("app").addEventListener("touchcancel", () => { swipe = null; }, { passive: true });
@@ -3943,7 +4074,9 @@
     if (SCREENS.includes(h) && h !== ui.tab) { ui.tab = h; render(); }
   });
 
-  window.addEventListener("error", (e) => showError("Ошибка JS: " + e.message));
+  const softError = (m) => { console.error(m); flash("Что-то пошло не так"); };
+  window.addEventListener("error", (e) => softError(e.message));
+  window.addEventListener("unhandledrejection", (e) => softError(e.reason));
 
   /* ------------------------- Анимации 9.1 ------------------------- */
   const EASE91 = "cubic-bezier(0.22, 1, 0.36, 1)";
@@ -4053,7 +4186,7 @@
     const it = state.activeWorkout?.items[i];
     if (!it) return;
     const n = it.sets.length;
-    const best = Math.max(itemBestE1RM(it), ...state.history.flatMap((h) => (h.items || []).filter((x) => x.exId === it.exId).map(itemBestE1RM)));
+    const best = state.history.flatMap((h) => (h.items || []).filter((x) => x.exId === it.exId)).reduce((m, x) => Math.max(m, itemBestE1RM(x)), itemBestE1RM(it));
     baseAddSet(i, k);
     const s = it.sets[n];
     if (s && best > 0 && setE1RM(s) > best + 0.001) { s.pr = true; flashAt = s.at; saveState(); render(); flashAt = 0; }
@@ -4068,7 +4201,7 @@
     const older = state.history.slice(1);
     const prev = older.find((h) => h.title === w.title);
     const records = w.items.map((it) => {
-      const old = Math.max(0, ...older.flatMap((h) => (h.items || []).filter((x) => x.exId === it.exId).map(itemBestE1RM)));
+      const old = older.flatMap((h) => (h.items || []).filter((x) => x.exId === it.exId)).reduce((m, x) => Math.max(m, itemBestE1RM(x)), 0);
       const now = itemBestE1RM(it);
       return old > 0 && now > old + 0.001 ? `<div>🏆 ${esc(it.name)}: <strong>${fmt(now)} кг</strong> (было ${fmt(old)})</div>` : "";
     }).join("");
@@ -4173,7 +4306,6 @@
     el.querySelectorAll('.progress-bar > span').forEach((s) => s.animate([{ width: "0%" }, { width: s.style.width }], { duration: 900, easing: EASE91, fill: "backwards" }));
   };
   document.addEventListener("click", openTonnage);
-  document.addEventListener("keydown", (e) => { if (e.key === "Enter") openTonnage(e); });
 
   /* Плавное добавление и удаление в программе */
   let progFrom = null;
@@ -4220,6 +4352,7 @@
     if (!handle) return;
     e.preventDefault(); e.stopPropagation();
     const el = handle.closest("[data-sort]");
+    if (!el || !el.parentElement) return;
     const list = [...el.parentElement.querySelectorAll(":scope > [data-sort]")];
     // на время переноса карточки сворачиваются: их легче двигать
     const top0 = el.getBoundingClientRect().top;
@@ -4246,8 +4379,10 @@
     };
     list.forEach((x) => { if (x !== el) x.classList.add("shift"); });
     el.classList.add("lift"); tick();
-    const move = (ev) => { y = ev.clientY; };
+    const pid = e.pointerId;
+    const move = (ev) => { if (ev.pointerId === pid) y = ev.clientY; };
     const end = (ev) => {
+      if (ev.pointerId !== pid) return;
       live = false; cancelAnimationFrame(frame);
       removeEventListener("pointermove", move); removeEventListener("pointerup", end); removeEventListener("pointercancel", end);
       if (ev.type !== "pointerup") to = from;
