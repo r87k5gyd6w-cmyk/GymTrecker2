@@ -647,6 +647,8 @@ summary.btn.new-ex{display:flex;align-items:center;justify-content:center}
 :root[data-theme="ios"] .chart-trend.trend-up{color:#30D158}
 :root[data-theme="ios"][data-glass="off"]{--glass-border:transparent;--nav-pill:#3A3A3C;--btn-gray:#2C2C2E}
 :root[data-theme="ios"][data-glass="off"] .btn:not(.secondary):not(.ghost):not(.danger),:root[data-theme="ios"][data-glass="off"] .circle-btn.finish{background:#48484A}
+.md-pane .md-pane>div,.md-pane>div.small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.md-empty>div{white-space:normal!important}
 </style>
 </head>
 <body>
@@ -2535,7 +2537,7 @@ summary.btn.new-ex{display:flex;align-items:center;justify-content:center}
 
   function muscleDetailPane(data, selName) {
     if (!selName || !data[selName]) {
-      return `<div class="md-pane md-empty muted small">Нажмите на группу мышц на манекене или в списке ниже, чтобы посмотреть восстановление. Повторное нажатие снимает выбор.</div>`;
+      return `<div class="md-pane md-empty muted small" style="display:grid"><div style="grid-area:1/1;visibility:hidden" aria-hidden="true">${muscleDetailPane(data, "Ноги")}</div><div style="grid-area:1/1;align-self:center;text-align:center">Нажмите на группу мышц на манекене или в списке ниже, чтобы посмотреть восстановление. Повторное нажатие снимает выбор.</div></div>`;
     }
     const m = data[selName];
     return `<div class="md-pane">
@@ -2544,9 +2546,9 @@ summary.btn.new-ex{display:flex;align-items:center;justify-content:center}
         <span class="small" style="color:${loadMode() ? "var(--up)" : m.color === "#6f9975" ? "var(--ok,#6f9975)" : m.color};font-weight:700">${loadMode() ? `${Math.round(loadShare(data, selName) * 100)}% от максимума` : esc(m.status)}</span>
       </div>
       <div class="muted small mt-s">${m.lastDate ? `Прошлая нагрузка: ${dateLabel(m.lastDate)} (${m.days === 0 ? "сегодня" : `${m.days} дн. назад`})` : "В истории пока нет тренировок на эту группу"}</div>
-      ${m.lastDate ? `<div class="muted small">Подходов: ${m.sets} · отдых ≈ ${fmt(Math.round(m.full * 2) / 2)} дн.</div>` : ""}
+      <div class="muted small">${m.lastDate ? `Подходов: ${fmt(m.sets)} · отдых ≈ ${fmt(Math.round(m.full * 2) / 2)} дн.` : "&nbsp;"}</div>
       <div class="muted small">Тоннаж за месяц: <strong>${fmt(Math.round(m.tonnage))} кг</strong></div>
-      ${Object.entries(SUBS).filter(([, x]) => x.g === selName).map(([k, x]) => `<div class="row-between small"><span class="muted"><span style="color:${subLook(data, selName, k).color}">●</span> ${x.n}</span><span>${fmt(m.subs?.[k]?.sets || 0)} подх. · ${fmt(Math.round(m.subs?.[k]?.tonnage || 0))} кг</span></div>`).join("")}
+      ${Object.entries(SUBS).filter(([, x]) => x.g === selName).map(([k, x]) => `<div class="row-between small"><span class="muted"><span style="color:${subLook(data, selName, k).color}">●</span> ${x.n}</span><span>${fmt(m.subs?.[k]?.sets || 0)} подх. · ${fmt(Math.round(m.subs?.[k]?.tonnage || 0))} кг</span></div>`).join("")}${'<div class="small" style="visibility:hidden">&nbsp;</div>'.repeat(5 - Object.values(SUBS).filter((x) => x.g === selName).length)}
       <div class="progress-bar"><span style="width:${loadMode() ? Math.round(loadShare(data, selName) * 100) : m.pct}%;background:${loadMode() ? "var(--up)" : m.color === "#6f9975" ? "var(--ok,#6f9975)" : m.color}"></span></div>
     </div>`;
   }
@@ -2713,7 +2715,7 @@ summary.btn.new-ex{display:flex;align-items:center;justify-content:center}
 
   function renderProfile() {
     const lib = (tab, title, text) => `<section class="card tappable" data-action="goto" data-tab="${tab}"><div class="row-between"><div class="h2">${title}</div><span class="muted small">все ${chev("right")}</span></div><div class="muted small">${text}</div></section>`;
-    return profileBody(lib("programs", "Упражнения", `Всего: ${state.exercises.length}`) + (state.settings.kbju === false ? "" : lib("foods", "Продукты", `Всего: ${Object.keys(kFoods()).length}`))) + `<p class="muted small" style="text-align:center">v16.1 | 25.12.26</p>`;
+    return profileBody(lib("programs", "Упражнения", `Всего: ${state.exercises.length}`) + (state.settings.kbju === false ? "" : lib("foods", "Продукты", `Всего: ${Object.keys(kFoods()).length}`))) + `<p class="muted small" style="text-align:center">v16.2 | 25.12.26</p>`;
   }
 
   function profileBody(libs) {
@@ -3317,14 +3319,19 @@ summary.btn.new-ex{display:flex;align-items:center;justify-content:center}
   function loadHtml5Qrcode() {
     if (window.Html5Qrcode) return Promise.resolve(window.Html5Qrcode);
     if (qrLibPromise) return qrLibPromise;
-    qrLibPromise = new Promise((resolve, reject) => {
+    const load = (src) => new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js";
+      s.src = src;
       s.async = true;
-      s.onload = () => (window.Html5Qrcode ? resolve(window.Html5Qrcode) : reject(new Error("Сканер не инициализировался")));
-      s.onerror = () => { qrLibPromise = null; reject(new Error("Нет сети для загрузки сканера")); };
+      const fail = () => { clearTimeout(timer); s.remove(); reject(new Error("Нет сети для загрузки сканера")); };
+      const timer = setTimeout(fail, 8000);
+      s.onload = () => { clearTimeout(timer); window.Html5Qrcode ? resolve(window.Html5Qrcode) : fail(); };
+      s.onerror = fail;
       document.head.appendChild(s);
     });
+    qrLibPromise = load("https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js")
+      .catch(() => load("https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"))
+      .catch((e) => { qrLibPromise = null; throw e; });
     return qrLibPromise;
   }
 
