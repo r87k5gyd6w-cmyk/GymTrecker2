@@ -2841,7 +2841,7 @@ summary.btn.new-ex{display:flex;align-items:center;justify-content:center}
     const ease = GT_EASE;
     old?.animate([{ opacity: 1, transform: "none" }, { opacity: 0, transform: `translateY(${-10 * dir}px)` }], { duration: GT_DUR_FAST, easing: GT_EASE, fill: "forwards" })
       .finished.then(() => old.remove(), () => {});
-    pane.animate([{ opacity: 0, transform: `0px)`, filter: "blur(8px)" }, { opacity: 1, transform: "none", filter: "blur(0px)" }], { duration: 380, delay: 60, easing: "cubic-bezier(0.22, 1, 0.36, 1)", fill: "backwards" });
+    pane.animate([{ opacity: 0, filter: "blur(8px)" }, { opacity: 1, transform: "none", filter: "blur(0px)" }], { duration: 380, delay: 60, easing: "cubic-bezier(0.22, 1, 0.36, 1)", fill: "backwards" });
     const bar = pane.querySelector(".progress-bar > span");
     if (bar) bar.animate([{ width: fromW }, { width: getComputedStyle(bar).width }], { duration: GT_DUR, delay: 60, easing: GT_EASE, fill: "backwards" });
   }
@@ -3552,7 +3552,7 @@ summary.btn.new-ex{display:flex;align-items:center;justify-content:center}
     m.style.pointerEvents = "none";
     document.activeElement?.blur();
     kAnim.forEach((x) => x.cancel());
-    kAnim = [m.animate([{ opacity: 1 }, { opacity: 0 }], { duration: GT_DUR_FAST, easing: GT_EASE, fill: "forwards" }), m.firstElementChild.animate([{ transform: "none" }, { transform: "0) scale(.7)" }], { duration: 360, easing: "cubic-bezier(.34,1.45,.5,1)", fill: "forwards" })];
+    kAnim = [m.animate([{ opacity: 1 }, { opacity: 0 }], { duration: GT_DUR_FAST, easing: GT_EASE, fill: "forwards" }), m.firstElementChild.animate([{ transform: "none" }, { transform: "scale(.7)" }], { duration: 360, easing: "cubic-bezier(.34,1.45,.5,1)", fill: "forwards" })];
     kAnim[0].onfinish = () => { m.hidden = true; m.style.pointerEvents = ""; kAnim.forEach((x) => x.cancel()); };
   };
   const kField = (id, label, v, mode = "decimal") => `<label class="field-label" for="${id}">${label}</label><input id="${id}" inputmode="${mode}" value="${esc(v)}">`;
@@ -4698,6 +4698,59 @@ summary.btn.new-ex{display:flex;align-items:center;justify-content:center}
 
   // Свайп: расстояние 60px или быстрый взмах; прокрутка и системный жест «назад» не считаются
   let swipe = null;
+  // свайпы по разделам с переключателем (диаграммы, продукты / рецепты / мои приёмы)
+  let segSwipe = null;
+  const SEG = '.seg:not([data-seg="muscle"]):not([data-seg="mmode"])';
+  const segFor = (node) => {
+    for (let n = node; n && n !== document.body && n.id !== "view" && n.id !== "app"; n = n.parentElement) {
+      const seg = n.querySelector(SEG);
+      if (seg) return seg;
+    }
+    return $("view").contains(node) ? $("view").querySelector('.seg[data-seg="lib"]') : null;
+  };
+  document.addEventListener("touchstart", (e) => {
+    const p = e.touches[0];
+    const blocked = e.touches.length > 1 || p.clientX < 24 || p.clientX > window.innerWidth - 24 ||
+      e.target.closest("input, select, textarea, .seg, .k-days, [data-drag], [data-cal], .grip, .toast, #muscleBody, #nav");
+    const seg = blocked ? null : segFor(e.target);
+    segSwipe = seg ? { seg, x: p.clientX, y: p.clientY, t: e.timeStamp, chart: !!e.target.closest("svg.chart") } : null;
+  }, { passive: true, capture: true });
+  document.addEventListener("touchcancel", () => { segSwipe = null; }, { passive: true });
+  document.addEventListener("touchend", (e) => {
+    const g = segSwipe;
+    segSwipe = null;
+    if (!g) return;
+    const dx = e.changedTouches[0].clientX - g.x, dy = e.changedTouches[0].clientY - g.y, time = e.timeStamp - g.t;
+    if (Math.abs(dx) < 45 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
+    if (g.chart && time > 300) return; // медленное ведение по графику показывает значения
+    const buttons = [...g.seg.querySelectorAll("button")];
+    const next = buttons[buttons.findIndex((b) => b.getAttribute("aria-pressed") === "true") + (dx < 0 ? 1 : -1)];
+    if (!next) return; // на крайней вкладке свайп переключает страницу, как раньше
+    swipe = null;
+    setSegMode(g.seg, next.dataset.mode || next.dataset.side || next.dataset.type);
+  }, { passive: true, capture: true });
+
+  // выход из сканера свайпом: вправо — назад, вниз — закрыть
+  let scanSwipe = null;
+  document.addEventListener("touchstart", (e) => {
+    const m = $("kModal"), p = e.touches[0];
+    scanSwipe = e.touches.length === 1 && !m.hidden && m.contains(e.target) && m.querySelector(".scan-box") && !e.target.closest("input, button")
+      ? { x: p.clientX, y: p.clientY, top: m.scrollTop + m.firstElementChild.scrollTop } : null;
+  }, { passive: true, capture: true });
+  document.addEventListener("touchcancel", () => { scanSwipe = null; }, { passive: true });
+  document.addEventListener("touchend", (e) => {
+    const g = scanSwipe;
+    scanSwipe = null;
+    if (!g) return;
+    const dx = e.changedTouches[0].clientX - g.x, dy = e.changedTouches[0].clientY - g.y;
+    const right = dx > 60 && dx > Math.abs(dy) * 1.5;
+    const down = g.top <= 0 && dy > 90 && dy > Math.abs(dx) * 1.5;
+    if (!right && !down) return;
+    swipe = null;
+    const back = $("kModal").querySelector(".k-back");
+    if (right && back) back.click(); else kClose();
+  }, { passive: true, capture: true });
+
   $("app").addEventListener("touchstart", (e) => {
     const p = e.touches[0];
     const blocked = e.touches.length > 1 || p.clientX < 24 || p.clientX > window.innerWidth - 24 ||
@@ -4893,7 +4946,7 @@ summary.btn.new-ex{display:flex;align-items:center;justify-content:center}
     }
     el.querySelectorAll("[data-to]").forEach((v) => { v.textContent = fmt(+v.dataset.to); if (!still()) fadeUp(v); });
     if (still()) return;
-    el.querySelectorAll(".card").forEach((c, i) => c.animate([{ opacity: 0, transform: "0) scale(.85)" }, { opacity: 1, transform: "none" }], { duration: 450, delay: i * 80, easing: "cubic-bezier(.34,1.45,.5,1)", fill: "backwards" }));
+    el.querySelectorAll(".card").forEach((c, i) => c.animate([{ opacity: 0, transform: "scale(.85)" }, { opacity: 1, transform: "none" }], { duration: 450, delay: i * 80, easing: "cubic-bezier(.34,1.45,.5,1)", fill: "backwards" }));
     el.querySelectorAll(".progress-bar > span").forEach((s) => s.animate([{ width: "0%" }, { width: s.style.width }], { duration: 1000, delay: 330, easing: EASE91, fill: "backwards" }));
   };
 
