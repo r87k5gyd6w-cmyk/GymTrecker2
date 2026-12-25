@@ -167,7 +167,7 @@
       exercises,
       libVersion: 4,
       bodyLog: [],
-      settings: { theme: "ios", animations: true, liquidGlass: true }
+      settings: { theme: "system", themeV: 2, animations: true, liquidGlass: true }
     };
   }
 
@@ -213,6 +213,9 @@
       bodyLog: arr(p.bodyLog).filter((b) => typeof b.date === "string" && ["weight", "waist", "chest", "biceps"].includes(b.type) && Number(b.value) > 0).map((b) => ({ id: String(b.id || uid("b")), date: b.date, type: b.type, value: Number(b.value) }))
     };
     out.settings = { ...base.settings, ...(p.settings || {}) };
+    // с v17.9 по умолчанию «Системная»: прежнее значение по умолчанию переносим один раз
+    if (p.settings && !p.settings.themeV && p.settings.theme === "ios") out.settings.theme = "system";
+    out.settings.themeV = 2;
     delete out.settings.haptics;
     delete out.settings.timer;
     out.libVersion = 4;
@@ -2140,7 +2143,7 @@
 
   function renderProfile() {
     const lib = (tab, title, text) => `<section class="card tappable" data-action="goto" data-tab="${tab}"><div class="row-between"><div class="h2">${title}</div><span class="muted small">все ${chev("right")}</span></div><div class="muted small">${text}</div></section>`;
-    return profileBody(lib("programs", "Упражнения", `Всего: ${state.exercises.length}`) + (state.settings.kbju === false ? "" : lib("foods", "Продукты", `Всего: ${Object.keys(kFoods()).length}`))) + `<p class="muted small" style="text-align:center">v17.8 | 25.12.26</p>`;
+    return profileBody(lib("programs", "Упражнения", `Всего: ${state.exercises.length}`) + (state.settings.kbju === false ? "" : lib("foods", "Продукты", `Всего: ${Object.keys(kFoods()).length}`))) + `<p class="muted small" style="text-align:center">v17.10 | 25.12.26</p>`;
   }
 
   function profileBody(libs) {
@@ -2158,7 +2161,7 @@
         <div class="collapse-wrap${o}"><div class="collapse-inner">
         ${[["animations", "Анимации"], ["liquidGlass", "Режим Liquid Glass"], ["kbju", "Раздел КБЖУ"], ["water", "Учёт воды"]].map(([k, t]) => { const row = `<label class="setting">${t}<input type="checkbox" switch data-setting="${k}" ${state.settings[k] !== false ? "checked" : ""} /></label>`; return k === "water" ? `<div class="acc water-row${state.settings.kbju === false ? " closed" : ""}"><div>${row}</div></div>` : row; }).join("")}
         <label class="field-label" for="stTheme">Тема оформления</label>
-        <select id="stTheme" data-setting="theme">${[["dark", "Тёмный изумруд"], ["ios", "Тёмная"], ["light", "Светлая"], ["system", "Системная"], ["graphite", "Полуночный графит"]].map(([k, v]) => `<option value="${k}" ${state.settings.theme === k ? "selected" : ""}>${v}</option>`).join("")}</select>
+        <select id="stTheme" data-setting="theme">${[["graphite", "Полуночный графит"], ["dark", "Тёмный изумруд"], ["ios", "Тёмная"], ["light", "Светлая"], ["system", "Системная"]].map(([k, v]) => `<option value="${k}" ${state.settings.theme === k ? "selected" : ""}>${v}</option>`).join("")}</select>
         </div></div>
       </section>
       <section class="card">
@@ -2172,7 +2175,7 @@
 
   function exportBackup() {
     const raw = locked ? localStorage.getItem(BROKEN_KEY) || localStorage.getItem(STORAGE_KEY) : null;
-    const blob = new Blob([raw || JSON.stringify({ ...state, kbju: kb.data }, null, 2)], { type: "application/json" });
+    const blob = new Blob([raw || JSON.stringify({ ...state, kbju: kb.data, foodLibrary: kFoods() }, null, 2)], { type: "application/json" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
@@ -2203,6 +2206,7 @@
           const prevFood = kb.data;
           if (parsed.kbju) { kb.data = kClean(parsed.kbju); kSave(); }
           delete next.kbju;
+          delete next.foodLibrary;
           state = next;
           ui.drafts = {};
           ui.editGoal = null;
@@ -2248,7 +2252,7 @@
     const t = state.settings.theme;
     const light = t === "light" || (t === "system" && !darkQuery.matches);
     const root = document.documentElement;
-    root.dataset.theme = t === "graphite" || t === "ios" ? t : light ? "light" : "dark";
+    root.dataset.theme = t === "graphite" || t === "dark" ? t : light ? "light" : "ios";
     const [fav, touch] = ICONS[light ? "light" : "dark"];
     document.querySelectorAll('link[rel="icon"]').forEach((l) => { if (l.getAttribute("href") !== fav) l.href = fav; });
     const at = document.querySelector('link[rel="apple-touch-icon"]');
