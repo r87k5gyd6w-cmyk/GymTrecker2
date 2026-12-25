@@ -612,6 +612,41 @@ summary.btn.new-ex{display:flex;align-items:center;justify-content:center}
 .scan-reticle{position:absolute;width:210px;height:96px;border:2px solid var(--up);border-radius:12px;box-shadow:0 0 0 999px rgba(0,0,0,.38);pointer-events:none}
 .scan-line{position:absolute;left:8px;right:8px;height:2px;background:var(--up);box-shadow:0 0 10px var(--up);animation:scanMove 1.8s ease-in-out infinite alternate}
 @keyframes scanMove{from{top:10px}to{top:84px}}
+
+/* Midnight Graphite */
+:root[data-theme="graphite"]{--bg:#000000;--text:#F3F4F6;--muted:#9CA3AF;--line:#2B303A;--accent:#E5E7EB;--accent-hover:#D1D5DB;--up:#FFFFFF;--ok:#FFFFFF;
+--glass-bg:rgba(20,26,40,.48);--glass-bg-2:rgba(32,42,66,.58);--glass-border:rgba(160,184,235,.2);--glass-highlight:rgba(255,255,255,.18);--glass-shadow:0 12px 34px rgba(0,0,0,.5);--nav-glass:rgba(12,17,30,.56);--nav-pill:rgba(52,80,143,.55);
+--btn-gray:rgba(156,163,175,.14);--btn-gray-hover:#2B303A;--btn-gray-active:#323741;--btn-gray-border:#323741;--glass-solid:#12151B;--input-solid:#22262D;--nav-solid:rgba(16,19,23,.96);color-scheme:dark}
+:root[data-theme="graphite"]{--orb-1:radial-gradient(circle,rgba(47,82,170,.55),rgba(27,47,94,.14) 68%,transparent);--orb-2:radial-gradient(circle,rgba(229,231,235,.16),transparent 68%);--orb-3:radial-gradient(circle,rgba(107,114,128,.3),transparent 70%)}
+:root[data-theme="graphite"] .btn:not(.secondary):not(.ghost):not(.danger),:root[data-theme="graphite"] .circle-btn.finish,:root[data-theme="graphite"] .toast button{background:#E5E7EB;color:#0D0F12;border-color:#E5E7EB;box-shadow:none}
+:root[data-theme="graphite"] .toast button{background:#0D0F12;color:#E5E7EB}
+:root[data-theme="graphite"] .nav button.active,:root[data-theme="graphite"] .seg button[aria-pressed="true"]{color:#0D0F12}
+:root[data-theme="graphite"] .card.active-workout{border-color:#9CA3AF}
+:root[data-theme="graphite"] .bk{background:#22262D;border-color:#323741}
+:root[data-theme="graphite"] .trend-up{color:#FFFFFF}
+:root[data-theme="graphite"] .toast,:root[data-theme="graphite"][data-glass="off"] .toast{background:#E5E7EB;color:#0D0F12}
+:root[data-theme="graphite"] .btn:not(.secondary):not(.ghost):not(.danger),:root[data-theme="graphite"] .circle-btn.finish{background:rgba(52,80,143,.5);color:#FFFFFF;border-color:rgba(160,184,235,.35);box-shadow:inset 0 1px 0 rgba(255,255,255,.2)}
+:root[data-theme="graphite"] .nav button.active,:root[data-theme="graphite"] .seg button[aria-pressed="true"]{color:#FFFFFF}
+:root[data-theme="graphite"] .card.active-workout{background:rgba(27,47,94,.45);border-color:rgba(160,184,235,.35)}
+:root[data-theme="graphite"] .progress-bar>span{background:#FFFFFF}
+:root[data-theme="graphite"][data-glass="off"]{--glass-border:#24324F;--nav-pill:#1B2F5E;--btn-gray:#22262D}
+:root[data-theme="graphite"][data-glass="off"] .btn:not(.secondary):not(.ghost):not(.danger),:root[data-theme="graphite"][data-glass="off"] .circle-btn.finish{background:#1B2F5E}
+:root[data-theme="graphite"][data-glass="off"] .card.active-workout{background:#0F1A33}
+/* iOS Настройки */
+:root[data-theme="ios"]{--bg:#000000;--text:#FFFFFF;--muted:rgba(235,235,245,.6);--line:#38383A;--accent:#8E8E93;--accent-hover:#636366;--up:#FFFFFF;--ok:#FFFFFF;
+--glass-bg:rgba(44,44,48,.52);--glass-bg-2:rgba(64,64,70,.55);--glass-border:rgba(255,255,255,.14);--glass-highlight:rgba(255,255,255,.2);--glass-shadow:0 12px 34px rgba(0,0,0,.45);--nav-glass:rgba(28,28,30,.55);--nav-pill:rgba(255,255,255,.15);
+--btn-gray:rgba(120,120,128,.18);--btn-gray-hover:#3A3A3C;--btn-gray-active:#48484A;--btn-gray-border:transparent;--glass-solid:#1C1C1E;--input-solid:#2C2C2E;--nav-solid:#1C1C1E;color-scheme:dark}
+:root[data-theme="ios"]{--orb-1:radial-gradient(circle,rgba(174,174,178,.34),rgba(99,99,102,.1) 68%,transparent);--orb-2:radial-gradient(circle,rgba(142,142,147,.28),transparent 68%);--orb-3:radial-gradient(circle,rgba(229,229,234,.14),transparent 70%)}
+:root[data-theme="ios"] .btn:not(.secondary):not(.ghost):not(.danger),:root[data-theme="ios"] .circle-btn.finish,:root[data-theme="ios"] .toast button{background:rgba(120,120,128,.42);color:#FFFFFF;border-color:rgba(255,255,255,.2);box-shadow:inset 0 1px 0 rgba(255,255,255,.18)}
+:root[data-theme="ios"] .card.active-workout{border-color:#8E8E93}
+:root[data-theme="ios"] .bk{background:#2C2C2E;border-color:#38383A}
+:root[data-theme="ios"] .trend-up{color:#FFFFFF}
+:root[data-theme="ios"] .chart .line,:root[data-theme="ios"] .chart .dot,:root[data-theme="ios"] .chart .tip rect{stroke:#30D158}
+:root[data-theme="ios"] .chart .dot.on{fill:#30D158}
+:root input[type="checkbox"]{accent-color:#30D158}
+:root[data-theme="ios"] .chart-trend.trend-up{color:#30D158}
+:root[data-theme="ios"][data-glass="off"]{--glass-border:transparent;--nav-pill:#3A3A3C;--btn-gray:#2C2C2E}
+:root[data-theme="ios"][data-glass="off"] .btn:not(.secondary):not(.ghost):not(.danger),:root[data-theme="ios"][data-glass="off"] .circle-btn.finish{background:#48484A}
 </style>
 </head>
 <body>
@@ -721,10 +756,12 @@ summary.btn.new-ex{display:flex;align-items:center;justify-content:center}
     ["Разгибания ног сидя", "Ноги", "weight"],
     ["Подъем на носки", "Ноги", "bodyweight"],
     ["Махи перед собой", "Плечи", "weight"],
-    ["Жим гантелей на наклонной скамье 80°", "Грудь", "weight"],
+    ["Жим гантелей на наклонной скамье 80°", "Плечи", "weight"],
     ["Сгибания с EZ грифом обратным хватом", "Бицепс", "weight"],
     ["Сгибания с EZ грифом", "Бицепс", "weight"],
-    ["Планка", "Пресс", "time"]
+    ["Планка", "Пресс", "time"],
+    ["Боковая планка", "Пресс", "time"],
+    ["Косые скручивания", "Пресс", "bodyweight"]
   ];
 
   /* ---------------------------- Утилиты ---------------------------- */
@@ -815,9 +852,9 @@ summary.btn.new-ex{display:flex;align-items:center;justify-content:center}
       ],
       goals: [{ id: "g1", title: "Тренировок в месяц", type: "workouts_month", target: 12, start: 0, current: 0, unit: "шт" }],
       exercises,
-      libVersion: 3,
+      libVersion: 4,
       bodyLog: [],
-      settings: { theme: "dark", animations: true, liquidGlass: true }
+      settings: { theme: "ios", animations: true, liquidGlass: true }
     };
   }
 
@@ -865,7 +902,7 @@ summary.btn.new-ex{display:flex;align-items:center;justify-content:center}
     out.settings = { ...base.settings, ...(p.settings || {}) };
     delete out.settings.haptics;
     delete out.settings.timer;
-    out.libVersion = 3;
+    out.libVersion = 4;
     out.lastExport = Number(p.lastExport) || 0;
     delete out.profile.height;
     delete out.profile.birthYear;
@@ -877,6 +914,12 @@ summary.btn.new-ex{display:flex;align-items:center;justify-content:center}
     }
     if (!(p.libVersion >= 2) && !out.exercises.some((e) => e.name.toLowerCase() === "планка")) {
       out.exercises.push({ id: "ex_plank", name: "Планка", muscle: "Пресс", type: "time", coeff: 1 });
+    }
+    if (!(p.libVersion >= 4)) {
+      out.exercises.forEach((e) => { if (e.name === "Жим гантелей на наклонной скамье 80°" && e.muscle === "Грудь") e.muscle = "Плечи"; });
+      [["ex_side_plank", "Боковая планка", "time"], ["ex_oblique", "Косые скручивания", "bodyweight"]].forEach(([id, name, type]) => {
+        if (!out.exercises.some((e) => e.id === id || e.name.toLowerCase() === name.toLowerCase())) out.exercises.push({ id, name, muscle: "Пресс", type, coeff: 1 });
+      });
     }
     out.programs.forEach((pr) => { if (!Array.isArray(pr.exercises)) pr.exercises = []; });
     // Старый формат: в упражнениях истории нет exId — находим по названию, иначе добавляем в библиотеку
@@ -1833,6 +1876,7 @@ summary.btn.new-ex{display:flex;align-items:center;justify-content:center}
 
   function exerciseEditor(e) {
     return `<div class="ex-item" style="display:block">
+      <details><summary class="field-label">Доли нагрузки по мышцам</summary>${Object.entries(SUBS).map(([k, x]) => { const cur = (e.shares || defShares(e.name) || []).find((r) => r[0] === k)?.[1] || 0; return `<label class="setting">${x.g}: ${x.n}<select data-share="${k}" style="width:auto">${[0, 0.25, 0.5, 1].map((v) => `<option value="${v}" ${v === cur ? "selected" : ""}>${v ? v * 100 + "%" : "—"}</option>`).join("")}</select></label>`; }).join("")}</details>
       <label class="field-label" for="edName">Название</label>
       <input id="edName" type="text" value="${esc(e.name)}" />
       <label class="field-label" for="edMuscle">Группа мышц</label>
@@ -1870,7 +1914,7 @@ summary.btn.new-ex{display:flex;align-items:center;justify-content:center}
         if (ui.editEx === e.id) return exerciseEditor(e);
         return `<div class="ex-item">
           <details style="flex:1;min-width:0"><summary style="cursor:pointer;display:flex;justify-content:space-between;gap:8px;min-height:44px;align-items:center"><strong>${esc(e.name)}</strong><span class="chevron">${chev("right")}</span></summary>
-            <div class="mt-s ex-meta"><span class="pill pill-sm">${esc(e.muscle)}</span> <span class="pill pill-sm">кф ×${fmt(e.coeff)}</span> <button class="btn secondary sm" data-action="ex-edit" data-id="${esc(e.id)}">Изм.</button></div></details>
+            ${muscleText(e) ? `<div class="muted small mt-s">${muscleText(e)}</div>` : ""}<div class="mt-s ex-meta"><span class="pill pill-sm">${esc(e.muscle)}</span> <span class="pill pill-sm">кф ×${fmt(e.coeff)}</span> <button class="btn secondary sm" data-action="ex-edit" data-id="${esc(e.id)}">Изм.</button></div></details>
           ${btn ? `<div class="ex-actions">${btn}</div>` : ""}
         </div>`;
       })
@@ -2048,7 +2092,7 @@ summary.btn.new-ex{display:flex;align-items:center;justify-content:center}
       const diff = cur.value - prv.value;
       const cls = diff > 0.05 ? "trend-up" : diff < -0.05 ? "trend-down" : "trend-flat";
       const arrow = diff > 0.05 ? "▲" : diff < -0.05 ? "▼" : "■";
-      trend = `<span class="${cls}" style="font-weight:700">${arrow} ${diff > 0 ? "+" : ""}${fmt(diff)}</span>`;
+      trend = `<span class="${cls} chart-trend" style="font-weight:700">${arrow} ${diff > 0 ? "+" : ""}${fmt(diff)}</span>`;
     }
     return `<div class="row-between">
         <div><div class="label">Последняя</div><div class="value">${fmt(cur.value)} <span class="muted small">${unit}</span></div></div>
@@ -2096,8 +2140,7 @@ summary.btn.new-ex{display:flex;align-items:center;justify-content:center}
     const sum = {};
     for (const h of state.history.filter((x) => monthKey(x.date) === monthKey(todayISO()))) {
       for (const it of workoutItems(h)) {
-        const m = it.muscle || exById(it.exId)?.muscle || "Другое";
-        sum[m] = (sum[m] || 0) + itemTonnage(it);
+        for (const [m, v] of Object.entries(loadOf(it).groups)) sum[m] = (sum[m] || 0) + itemTonnage(it) * v;
       }
     }
     const rows = Object.entries(sum).filter((r) => r[1] > 0).sort((a, b) => b[1] - a[1]);
@@ -2348,6 +2391,22 @@ summary.btn.new-ex{display:flex;align-items:center;justify-content:center}
   /* ----------------------- Экран: Схема мышц (восстановление) ----------------------- */
 
   /* Ориентировочный срок полного восстановления (дни) при 5–9 подходах */
+  /* v16: подразделы мышц и доли нагрузки (1 — основная, 0.5 и 0.25 — вторичные) */
+  const SUBS = {};
+  "Грудь:cu=верх,cm=середина и низ;Спина:lat=широчайшие,tu=верх трапеций,mb=середина спины,lb=поясница;Плечи:df=передняя дельта,ds=средняя дельта,dr=задняя дельта;Бицепс:bi=бицепс,br=брахиалис;Трицепс:tl=длинная головка,ts=боковая и медиальная;Предплечье:ff=сгибатели,fe=разгибатели;Пресс:ab=прямые,ob=косые;Ноги:q=квадрицепс,h=задняя поверхность,gl=ягодицы,ad=приводящие,ca=икры".split(";").forEach((r) => { const [g, list] = r.split(":"); list.split(",").forEach((x) => { const [k, n] = x.split("="); SUBS[k] = { g, n }; }); });
+  const EX_MUSCLES = {};
+  "Подтягивания|lat bi50 mb50 dr25;Горизонтальная тяга (узкий)|lat mb50 bi50;Горизонтальная тяга (средний)|mb lat bi50 dr25;Горизонтальная тяга (широкий)|mb dr50 lat50 bi25;Вертикальная тяга (узкий),Вертикальная тяга (средний)|lat bi50 mb25;Вертикальная тяга (широкий)|lat mb50 bi25;Вертикальная тяга в хаммере|lat bi50 mb25;Горизонтальная тяга в хаммере|mb lat bi50 dr25;Гиперэкстензия|lb gl50 h50;Шраги с гантелями|tu ff25;Жим гантелей на наклонной скамье 30°|cu df50 ts50;Жим гантелей на наклонной скамье 80°|df cu50 ts50;Жим штанги лежа,Жим гантелей лежа|cm df50 ts50;Бабочка,Разводка гантелей|cm df25;Махи гантелями в стороны,Махи в стороны в блоке|ds tu25;Махи перед собой|df cu25;Обратная бабочка|dr mb50;Жим гантелей сидя над головой,Армейский жим,Жим над головой в тренажере|df ds50 ts50 tl25;Сгибания с гантелями дроп-сет,Сгибания с W грифом,Сгибания с EZ грифом|bi br50 ff25;Сгибания с гантелями на наклонной скамье 60°,Сгибания на скамье Скотта|bi br50;Сгибания со штангой обратным хватом,Сгибания с EZ грифом обратным хватом|br fe bi50;Разгибания в блоке|ts tl50;Разгибания из-за головы|tl ts50;Скручивания кисти со штангой (сидя),Скручивания кисти со штангой (стоя)|ff;Присед в гакке|q gl50 ad50;Жим ногами|q gl50 ad50 h25;Сгибания ног лежа,Сгибания ног сидя|h ca25;Разгибания ног сидя|q;Подъем на носки|ca;Планка|ab ob50;Боковая планка|ob ab50;Косые скручивания|ob ab50".split(";").forEach((r) => { const [names, list] = r.split("|"); const m = list.split(" ").map((t) => { const [, k, p] = t.match(/^([a-z]+)(\d*)$/); return [k, p ? p / 100 : 1]; }); names.split(",").forEach((n) => (EX_MUSCLES[n.toLowerCase()] = m)); });
+  const defShares = (name) => EX_MUSCLES[String(name || "").toLowerCase()];
+  const exShares = (it) => { const e = exById(it.exId); return e?.shares?.length ? e.shares.filter(([k]) => SUBS[k]) : defShares(e?.name || it.name); };
+  /* Доли по группам и подразделам; свои упражнения считаются целиком в выбранную группу */
+  function loadOf(it) {
+    const list = exShares(it), groups = {};
+    if (!list) { const g = it.muscle || exById(it.exId)?.muscle || "Другое"; return { groups: { [g]: 1 }, subs: Object.keys(SUBS).filter((k) => SUBS[k].g === g).map((k) => [k, 1]) }; }
+    for (const [k, v] of list) groups[SUBS[k].g] = Math.max(groups[SUBS[k].g] || 0, v);
+    return { groups, subs: list };
+  }
+  const muscleText = (e) => (e.shares || defShares(e.name) || []).map(([k, v]) => `${SUBS[k].n} ${v * 100}%`).join(", ");
+
   const RECOVERY_DAYS = { "Грудь": 3, "Спина": 3, "Ноги": 3, "Плечи": 2, "Бицепс": 2, "Трицепс": 2, "Предплечье": 1.5, "Пресс": 1.5 };
   const volumeFactor = (sets) => (sets >= 10 ? 4 / 3 : sets >= 5 ? 1 : 0.75);
 
@@ -2362,15 +2421,26 @@ summary.btn.new-ex{display:flex;align-items:center;justify-content:center}
       const hTs = new Date(h.date + "T12:00:00").getTime();
       const diffDays = Math.max(0, Math.round((now - hTs) / 864e5));
       for (const it of workoutItems(h)) {
-        const m = it.muscle || exById(it.exId)?.muscle;
-        if (!out[m]) continue;
-        if (diffDays < out[m].days) {
-          out[m].days = diffDays;
-          out[m].lastDate = h.date;
-          out[m].sets = 0;
+        const load = loadOf(it), month = h.date.startsWith(monthPrefix);
+        for (const [m, share] of Object.entries(load.groups)) {
+          if (!out[m]) continue;
+          // доли 25% идут в тоннаж, но не сбрасывают восстановление
+          if (share >= 0.5) {
+            if (diffDays < out[m].days) { out[m].days = diffDays; out[m].lastDate = h.date; out[m].sets = 0; }
+            if (diffDays === out[m].days) out[m].sets += it.sets.length * share;
+          }
+          if (month) out[m].tonnage += itemTonnage(it) * share;
         }
-        if (diffDays === out[m].days) out[m].sets += it.sets.length;
-        if (h.date.startsWith(monthPrefix)) out[m].tonnage += itemTonnage(it);
+        if (month) for (const [k, v] of load.subs) {
+          const sub = ((out[SUBS[k].g].subs ||= {})[k] ||= { sets: 0, tonnage: 0 });
+          sub.sets += it.sets.length * v; sub.tonnage += itemTonnage(it) * v;
+        }
+        for (const [k, v] of load.subs) {
+          if (v < 0.5) continue;
+          const sub = ((out[SUBS[k].g].subs ||= {})[k] ||= { sets: 0, tonnage: 0 });
+          if (!(sub.days <= diffDays)) { sub.days = diffDays; sub.last = 0; }
+          if (diffDays === sub.days) sub.last += it.sets.length * v;
+        }
       }
     }
     for (const g of GROUPS) {
@@ -2430,7 +2500,7 @@ summary.btn.new-ex{display:flex;align-items:center;justify-content:center}
   const loadShare = (data, n) => (data[n]?.tonnage || 0) / Math.max(1, ...GROUPS.map((g) => data[g].tonnage));
   const rowValue = (data, g) => loadMode()
     ? `<span class="small m-val" style="color:var(--muted);font-weight:700">${fmt(Math.round(data[g].tonnage))} кг</span>`
-    : `<span class="small m-val" style="color:${data[g].color};font-weight:700">${data[g].pct}%</span>`;
+    : `<span class="small m-val" style="color:${data[g].color === "#6f9975" ? "var(--ok,#6f9975)" : data[g].color};font-weight:700">${data[g].pct}%</span>`;
 
   function muscleSvg(side, data, selName) {
     const isFront = side === "front";
@@ -2438,9 +2508,13 @@ summary.btn.new-ex{display:flex;align-items:center;justify-content:center}
     const imgHref = isFront ? MANNEQUIN_FRONT : MANNEQUIN_BACK;
     const paths = MUSCLE_PATHS[isFront ? "front" : "back"];
     const fillOf = (n) => data[n]?.color || "#6f9975";
-    const fills = paths.map(([n, d]) => loadMode()
-      ? `<path class="m-fill" fill="#2fbf5b" style="fill-opacity:${data[n]?.tonnage ? (0.3 + 0.7 * loadShare(data, n)).toFixed(2) : 0}" data-muscle="${n}" d="${d}"/>`
-      : `<path class="m-fill${data[n]?.pct < 50 ? " hot" : ""}" fill="${fillOf(n)}" data-muscle="${n}" d="${d}"/>`).join("");
+    const top = subMax(data);
+    const fills = paths.map(([n, d], i) => subParts(isFront ? "front" : "back", n, i, d).map((part) => {
+      const look = subLook(data, n, part.k), ton = data[n]?.subs?.[part.k]?.tonnage || 0;
+      const clip = part.clip ? `<clipPath id="${part.clip}"><path d="${part.shape}" clip-rule="${part.rule || "nonzero"}"/></clipPath>` : "";
+      const paint = loadMode() ? `fill="#2fbf5b" style="fill-opacity:${ton ? (0.3 + 0.7 * ton / top).toFixed(2) : 0}"` : `fill="${look.color}"`;
+      return `${clip}<path class="m-fill${!loadMode() && look.pct < 50 ? " hot" : ""}" ${paint} ${part.clip ? `clip-path="url(#${part.clip})"` : ""} data-muscle="${n}" d="${d}"/>`;
+    }).join("")).join("");
     const rings = paths.map(([n, d]) => `<path class="m-ring${n === selName ? " sel" : ""}" data-ring="${n}" d="${d}"/>`).join("");
     const w = isFront ? 271 : 270;
     const lit = paths.filter(([n]) => !loadMode() || data[n]?.tonnage).map(([, d]) => `<path d="${d}"/>`).join("");
@@ -2467,12 +2541,13 @@ summary.btn.new-ex{display:flex;align-items:center;justify-content:center}
     return `<div class="md-pane">
       <div class="row-between" style="align-items:baseline">
         <strong style="font-size:18px">${esc(m.name)}</strong>
-        <span class="small" style="color:${loadMode() ? "var(--up)" : m.color};font-weight:700">${loadMode() ? `${Math.round(loadShare(data, selName) * 100)}% от максимума` : esc(m.status)}</span>
+        <span class="small" style="color:${loadMode() ? "var(--up)" : m.color === "#6f9975" ? "var(--ok,#6f9975)" : m.color};font-weight:700">${loadMode() ? `${Math.round(loadShare(data, selName) * 100)}% от максимума` : esc(m.status)}</span>
       </div>
       <div class="muted small mt-s">${m.lastDate ? `Прошлая нагрузка: ${dateLabel(m.lastDate)} (${m.days === 0 ? "сегодня" : `${m.days} дн. назад`})` : "В истории пока нет тренировок на эту группу"}</div>
       ${m.lastDate ? `<div class="muted small">Подходов: ${m.sets} · отдых ≈ ${fmt(Math.round(m.full * 2) / 2)} дн.</div>` : ""}
       <div class="muted small">Тоннаж за месяц: <strong>${fmt(Math.round(m.tonnage))} кг</strong></div>
-      <div class="progress-bar"><span style="width:${loadMode() ? Math.round(loadShare(data, selName) * 100) : m.pct}%;background:${loadMode() ? "var(--up)" : m.color}"></span></div>
+      ${Object.entries(SUBS).filter(([, x]) => x.g === selName).map(([k, x]) => `<div class="row-between small"><span class="muted"><span style="color:${subLook(data, selName, k).color}">●</span> ${x.n}</span><span>${fmt(m.subs?.[k]?.sets || 0)} подх. · ${fmt(Math.round(m.subs?.[k]?.tonnage || 0))} кг</span></div>`).join("")}
+      <div class="progress-bar"><span style="width:${loadMode() ? Math.round(loadShare(data, selName) * 100) : m.pct}%;background:${loadMode() ? "var(--up)" : m.color === "#6f9975" ? "var(--ok,#6f9975)" : m.color}"></span></div>
     </div>`;
   }
 
@@ -2494,6 +2569,37 @@ summary.btn.new-ex{display:flex;align-items:center;justify-content:center}
     const bar = pane.querySelector(".progress-bar > span");
     if (bar) bar.animate([{ width: fromW }, { width: getComputedStyle(bar).width }], { duration: 560, delay: 80, easing: ease, fill: "backwards" });
   }
+
+  /* v16.1: подразделы вырезаются из контуров групп (левая половина, правая — зеркально) */
+  const CUTS = {
+    front: { "Грудь": ["cm", { cu: "0,0 135,0 135,170 0,170" }], "Плечи": ["df", { ds: "0,0 58,0 58,140 43,210 0,210" }],
+      "Бицепс": ["bi", { br: "0,180 41,180 36,270 0,270" }], "Предплечье": ["ff", { fe: "0,240 31,240 22,370 0,370" }],
+      "Ноги": ["q", { ad: "92,320 136,320 136,445 112,445", ca: "0,520 136,520 136,665 0,665" }] },
+    back: { "Спина": ["lat", { tu: "70,90 200,90 200,137 70,137", mb: "75,137 195,137 190,200 135,262 80,200", lb: "105,262 165,262 165,345 105,345" }],
+      "Плечи": ["dr", { ds: "0,0 48,0 40,210 0,210" }], "Трицепс": ["ts", { tl: "49,170 80,170 80,285 34,285" }],
+      "Предплечье": ["fe", { ff: "37,260 70,260 70,370 30,370" }], "Ноги": ["h", { gl: "0,300 135,300 135,405 0,405", ca: "0,510 135,510 135,670 0,670" }] }
+  };
+  const FIXED = { front: ["tu", "tu", null, null, null, null, "ab", "ob", "ob"] };
+  function subParts(side, group, i, d) {
+    const fixed = FIXED[side]?.[i];
+    if (fixed) return [{ k: fixed, d, clip: "" }];
+    const cut = CUTS[side][group];
+    if (!cut) return [{ k: "", d, clip: "" }];
+    const [base, parts] = cut, w = side === "front" ? 271 : 270;
+    const both = (pts) => [pts, pts.split(" ").map((p) => { const [x, y] = p.split(","); return `${w - x},${y}`; }).join(" ")].map((q) => `M${q.replace(/ /g, "L")}Z`).join("");
+    const list = Object.entries(parts).map(([k, pts]) => ({ k, d, shape: both(pts) }));
+    // спина симметрична сама по себе: зеркало не нужно
+    if (group === "Спина") list.forEach((x) => (x.shape = `M${parts[x.k].replace(/ /g, "L")}Z`));
+    return [{ k: base, d, shape: `M-9,-9L300,-9L300,800L-9,800Z${list.map((x) => x.shape).join("")}` , rule: "evenodd" }, ...list]
+      .map((x, n) => ({ ...x, clip: `mc-${side}-${i}-${n}` }));
+  }
+  function subLook(data, group, k) {
+    const g = data[group], x = g?.subs?.[k];
+    if (x?.days === undefined) return { color: "#6f9975", pct: 100 };
+    const pct = Math.min(100, Math.round(15 + 85 * x.days / (RECOVERY_DAYS[group] * volumeFactor(x.last))));
+    return { pct, color: pct < 50 ? "#d97268" : pct < 100 ? "#d9a452" : "#6f9975" };
+  }
+  const subMax = (data) => Math.max(1, ...GROUPS.flatMap((g) => Object.values(data[g].subs || {}).map((x) => x.tonnage)));
 
   function muscleBodyInner() {
     const side = ui.muscleSide || "front";
@@ -2607,7 +2713,7 @@ summary.btn.new-ex{display:flex;align-items:center;justify-content:center}
 
   function renderProfile() {
     const lib = (tab, title, text) => `<section class="card tappable" data-action="goto" data-tab="${tab}"><div class="row-between"><div class="h2">${title}</div><span class="muted small">все ${chev("right")}</span></div><div class="muted small">${text}</div></section>`;
-    return profileBody(lib("programs", "Упражнения", `Всего: ${state.exercises.length}`) + (state.settings.kbju === false ? "" : lib("foods", "Продукты", `Всего: ${Object.keys(kFoods()).length}`))) + `<p class="muted small" style="text-align:center">v14.8 | 25.12.26</p>`;
+    return profileBody(lib("programs", "Упражнения", `Всего: ${state.exercises.length}`) + (state.settings.kbju === false ? "" : lib("foods", "Продукты", `Всего: ${Object.keys(kFoods()).length}`))) + `<p class="muted small" style="text-align:center">v16.1 | 25.12.26</p>`;
   }
 
   function profileBody(libs) {
@@ -2625,7 +2731,7 @@ summary.btn.new-ex{display:flex;align-items:center;justify-content:center}
         <div class="collapse-wrap${o}"><div class="collapse-inner">
         ${[["animations", "Анимации"], ["liquidGlass", "Режим Liquid Glass"], ["kbju", "Раздел КБЖУ"], ["water", "Учёт воды"]].map(([k, t]) => { const row = `<label class="setting">${t}<input type="checkbox" switch data-setting="${k}" ${state.settings[k] !== false ? "checked" : ""} /></label>`; return k === "water" ? `<div class="acc water-row${state.settings.kbju === false ? " closed" : ""}"><div>${row}</div></div>` : row; }).join("")}
         <label class="field-label" for="stTheme">Тема оформления</label>
-        <select id="stTheme" data-setting="theme">${[["dark", "Тёмная"], ["light", "Светлая"], ["system", "Системная"]].map(([k, v]) => `<option value="${k}" ${state.settings.theme === k ? "selected" : ""}>${v}</option>`).join("")}</select>
+        <select id="stTheme" data-setting="theme">${[["dark", "Тёмный изумруд"], ["ios", "Тёмная"], ["light", "Светлая"], ["system", "Системная"], ["graphite", "Полуночный графит"]].map(([k, v]) => `<option value="${k}" ${state.settings.theme === k ? "selected" : ""}>${v}</option>`).join("")}</select>
         </div></div>
       </section>
       <section class="card">
@@ -2715,14 +2821,14 @@ summary.btn.new-ex{display:flex;align-items:center;justify-content:center}
     const t = state.settings.theme;
     const light = t === "light" || (t === "system" && !darkQuery.matches);
     const root = document.documentElement;
-    root.dataset.theme = light ? "light" : "dark";
-    const [fav, touch] = ICONS[root.dataset.theme];
+    root.dataset.theme = t === "graphite" || t === "ios" ? t : light ? "light" : "dark";
+    const [fav, touch] = ICONS[light ? "light" : "dark"];
     document.querySelectorAll('link[rel="icon"]').forEach((l) => { if (l.getAttribute("href") !== fav) l.href = fav; });
     const at = document.querySelector('link[rel="apple-touch-icon"]');
     if (at.getAttribute("href") !== touch) at.href = touch;
     root.dataset.animations = state.settings.animations === false ? "off" : "on";
     root.dataset.glass = state.settings.liquidGlass === false ? "off" : "on";
-    document.querySelector('meta[name="theme-color"]').content = light ? "#f2f2f7" : "#000000";
+    document.querySelector('meta[name="theme-color"]').content = t === "graphite" ? "#000000" : light ? "#f2f2f7" : "#000000";
   }
   darkQuery.addEventListener("change", applyTheme);
 
@@ -3892,6 +3998,10 @@ summary.btn.new-ex{display:flex;align-items:center;justify-content:center}
         if (!name) { flash("Введите название упражнения"); return; }
         if (state.exercises.some((x) => x.id !== id && x.name.toLowerCase() === name.toLowerCase())) { flash("Такое упражнение уже есть"); return; }
         if (!(coeff > 0)) { flash("Коэффициент должен быть больше нуля"); return; }
+        const shares = [...document.querySelectorAll("[data-share]")].map((el) => [el.dataset.share, Number(el.value)]).filter((r) => r[1] > 0);
+        const key = (l) => (l || []).map((r) => r.join(":")).sort().join();
+        if (key(shares) === key(defShares(name))) delete ex.shares;
+        else if (shares.length) ex.shares = shares;
         ex.name = name;
         ex.muscle = $("edMuscle").value;
         ex.type = $("edType").value;
