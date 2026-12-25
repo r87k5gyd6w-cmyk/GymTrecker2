@@ -404,7 +404,7 @@ details[open] > :not(summary) { animation: viewIn var(--dur) var(--ease) both; }
 .countdown[hidden] { display: none; }
 .countdown svg { position: absolute; inset: 0; transform: rotate(-90deg); }
 .countdown circle { fill: none; stroke: currentColor; stroke-width: 2.5; stroke-dasharray: 75.4; animation: ring 5s linear forwards; }
-@keyframes ring { 0% { stroke: #30d158; } 70% { stroke: #ff9f0a; } 100% { stroke-dashoffset: 75.4; stroke: #ff453a; } }
+@keyframes ring { 0% { stroke: var(--ring-1); } 70% { stroke: var(--ring-2); } 100% { stroke-dashoffset: 75.4; stroke: var(--ring-3); } }
 
 .modal {
   position: fixed; inset: 0; background: rgba(0, 0, 0, 0.55);
@@ -818,6 +818,31 @@ summary.btn.new-ex{display:flex;align-items:center;justify-content:center}
   contain:layout style;
 }
 .gt-sel-list{-webkit-overflow-scrolling:touch;contain:content}
+
+/* тренировка: без стрелки, раскрытие нажатием на карточку */
+#view .card[data-key^="ex-"]{cursor:pointer;-webkit-tap-highlight-color:transparent}
+#view .card[data-key^="ex-"] [data-action="fold"]{display:none}
+/* тренд на диаграммах: рост зелёный, спад красный во всех темах */
+:root{--trend-up:#30d158;--trend-down:#ff453a;--ring-1:#30d158;--ring-2:#ff9f0a;--ring-3:#ff453a}
+:root[data-theme="light"]{--trend-up:#1a8f3a;--trend-down:#d92d20}
+:root[data-theme="light"],:root[data-theme="graphite"]{--ring-1:#1a8f3a;--ring-2:#b35f00;--ring-3:#d92d20}
+:root .chart-trend.trend-up{color:var(--trend-up)!important}
+:root .chart-trend.trend-down{color:var(--trend-down)!important}
+
+/* капсула таймера: Liquid Glass */
+#toast.toast{width:fit-content;min-width:min(300px,calc(100% - 28px));max-width:calc(100% - 28px);min-height:56px;box-sizing:border-box;padding:8px 8px 8px 14px;gap:12px;align-items:center;border-radius:999px;color:var(--text);
+  --tint:rgba(44,44,50,.42);--shine:rgba(255,255,255,.38);--drop:rgba(0,0,0,.45);
+  background:linear-gradient(180deg,rgba(255,255,255,.14),rgba(255,255,255,.02) 45%,rgba(255,255,255,.07)),var(--tint);
+  border:1px solid rgba(255,255,255,.16);
+  box-shadow:inset 0 1px 1px var(--shine),inset 0 -1px 1px rgba(255,255,255,.14),inset 0 0 14px rgba(255,255,255,.07),0 10px 30px var(--drop);
+  -webkit-backdrop-filter:blur(18px) saturate(200%) brightness(1.08);backdrop-filter:blur(18px) saturate(200%) brightness(1.08)}
+#toast.toast button{border-radius:999px;min-height:40px;padding:8px 16px}
+#toast #toastText{padding-right:6px}
+:root[data-theme="light"] #toast.toast{--tint:rgba(255,255,255,.5);--shine:rgba(255,255,255,.95);--drop:rgba(30,40,70,.18);border-color:rgba(0,0,0,.08)}
+:root[data-theme="graphite"] #toast.toast{--tint:rgba(229,231,235,.82);--shine:rgba(255,255,255,.95);color:#0D0F12}
+:root[data-theme="ios"] #toast.toast{--tint:rgba(58,58,60,.45)}
+:root[data-glass="off"] #toast.toast{background:var(--glass-solid);-webkit-backdrop-filter:none;backdrop-filter:none}
+:root[data-glass="off"][data-theme="graphite"] #toast.toast{background:#E5E7EB}
 </style>
 </head>
 <body>
@@ -1228,6 +1253,10 @@ summary.btn.new-ex{display:flex;align-items:center;justify-content:center}
   let toastTimer = null;
   let countTimer = null;
   let toastAction = null;
+  let toastAnim = null;
+  const toastStill = () => state.settings.animations === false || matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const toastAway = { opacity: 0, transform: "translateY(28px) scale(0.92)" };
+  const toastHere = { opacity: 1, transform: "none" };
 
   function toast(text, actionLabel, fn, ms) {
     if (!fn && toastAction) { $("toastText").textContent = text; return; } // «Отменить» живёт все 5 секунд
@@ -1245,7 +1274,12 @@ summary.btn.new-ex{display:flex;align-items:center;justify-content:center}
     const btn = $("toastBtn");
     btn.hidden = !fn;
     btn.textContent = actionLabel || "";
-    $("toast").hidden = false;
+    const box = $("toast"), fresh = box.hidden || !!toastAnim;
+    toastAnim?.cancel();
+    toastAnim = null;
+    box.style.pointerEvents = "";
+    box.hidden = false;
+    if (fresh && !toastStill()) box.animate([toastAway, toastHere], { duration: 320, easing: "cubic-bezier(0.22, 1, 0.36, 1)" });
     toastTimer = setTimeout(hideToast, ms || (fn ? 5000 : 2500));
   }
 
@@ -1253,7 +1287,12 @@ summary.btn.new-ex{display:flex;align-items:center;justify-content:center}
     clearTimeout(toastTimer);
     toastAction = null;
     clearInterval(countTimer);
-    $("toast").hidden = true;
+    const box = $("toast");
+    if (box.hidden || toastAnim) return;
+    if (toastStill()) { box.hidden = true; return; }
+    box.style.pointerEvents = "none";
+    toastAnim = box.animate([toastHere, toastAway], { duration: 260, easing: "cubic-bezier(0.4, 0, 0.2, 1)", fill: "forwards" });
+    toastAnim.onfinish = () => { box.hidden = true; box.style.pointerEvents = ""; toastAnim.cancel(); toastAnim = null; };
   }
 
   function flash(text) { toast(text); }
@@ -2989,7 +3028,7 @@ summary.btn.new-ex{display:flex;align-items:center;justify-content:center}
 
   function renderProfile() {
     const lib = (tab, title, text) => `<section class="card tappable" data-action="goto" data-tab="${tab}"><div class="row-between"><div class="h2">${title}</div><span class="muted small">все ${chev("right")}</span></div><div class="muted small">${text}</div></section>`;
-    return profileBody(lib("programs", "Упражнения", `Всего: ${state.exercises.length}`) + (state.settings.kbju === false ? "" : lib("foods", "Продукты", `Всего: ${Object.keys(kFoods()).length}`))) + `<p class="muted small" style="text-align:center">v17.0 | 25.12.26</p>`;
+    return profileBody(lib("programs", "Упражнения", `Всего: ${state.exercises.length}`) + (state.settings.kbju === false ? "" : lib("foods", "Продукты", `Всего: ${Object.keys(kFoods()).length}`))) + `<p class="muted small" style="text-align:center">v17.2 | 25.12.26</p>`;
   }
 
   function profileBody(libs) {
@@ -4750,6 +4789,15 @@ summary.btn.new-ex{display:flex;align-items:center;justify-content:center}
     const back = $("kModal").querySelector(".k-back");
     if (right && back) back.click(); else kClose();
   }, { passive: true, capture: true });
+
+  // нажатие на карточку упражнения открывает и закрывает подходы
+  let typing = false;
+  document.addEventListener("pointerdown", () => { typing = !!document.activeElement?.matches("input, textarea, select"); }, true);
+  document.addEventListener("click", (e) => {
+    const card = e.target.closest('#view .card[data-key^="ex-"]');
+    if (!card || typing || e.target.closest("button, input, select, textarea, label, a, summary, [data-action], .set-row-edit")) return;
+    card.querySelector('[data-action="fold"]')?.click();
+  });
 
   $("app").addEventListener("touchstart", (e) => {
     const p = e.touches[0];
