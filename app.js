@@ -2244,7 +2244,7 @@ function normalize(parsed) {
 
   function renderProfile() {
     const lib = (tab, title, text) => `<section class="card tappable" data-action="goto" data-tab="${tab}"><div class="row-between"><div class="h2">${title}</div><span class="muted small">все ${chev("right")}</span></div><div class="muted small">${text}</div></section>`;
-    return profileBody(lib("programs", "Упражнения", `Всего: ${state.exercises.length}`) + (state.settings.kbju === false ? "" : lib("foods", "Продукты", `Всего: ${Object.keys(kFoods()).length}`))) + `<p class="muted small" style="text-align:center">v18.4 | 25.12.26</p>`;
+    return profileBody(lib("programs", "Упражнения", `Всего: ${state.exercises.length}`) + (state.settings.kbju === false ? "" : lib("foods", "Продукты", `Всего: ${Object.keys(kFoods()).length}`))) + `<p class="muted small" style="text-align:center">v18.4.1 | 25.12.26</p>`;
   }
 
   function profileBody(libs) {
@@ -2593,6 +2593,68 @@ function normalize(parsed) {
 
   // ── КБЖУ ──
   const K_KEY = "gymtrack_kbju";
+  const K_DEFAULT_GOAL = { sex: 5, age: 18, h: 180, act: 1.375, aim: "keep", def: 15, train: 0 };
+  const K_EMPTY = { foods: {}, recipes: {}, days: {}, water: {}, meals: [], fav: [], hidden: [], units: {}, codes: {}, cats: {}, goal: { ...K_DEFAULT_GOAL }, set: false };
+  const kToday = () => todayISO();
+  const kDateShift = (iso, offset) => { const d = new Date((iso || kToday()) + "T12:00:00"); d.setDate(d.getDate() + offset); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`; };
+  const kClean = (value) => {
+    const src = value && typeof value === "object" ? value : {};
+    const clean = { ...K_EMPTY, ...src };
+    clean.foods = clean.foods && typeof clean.foods === "object" ? clean.foods : {};
+    clean.recipes = clean.recipes && typeof clean.recipes === "object" ? clean.recipes : {};
+    clean.days = clean.days && typeof clean.days === "object" ? clean.days : {};
+    clean.water = clean.water && typeof clean.water === "object" ? clean.water : {};
+    clean.units = clean.units && typeof clean.units === "object" ? clean.units : {};
+    clean.codes = clean.codes && typeof clean.codes === "object" ? clean.codes : {};
+    clean.cats = clean.cats && typeof clean.cats === "object" ? clean.cats : {};
+    clean.meals = Array.isArray(clean.meals) ? clean.meals.filter(x => x && typeof x.name === "string" && Array.isArray(x.items)) : [];
+    clean.fav = Array.isArray(clean.fav) ? clean.fav.filter(x => typeof x === "string") : [];
+    clean.hidden = Array.isArray(clean.hidden) ? clean.hidden.filter(x => typeof x === "string") : [];
+    clean.goal = { ...K_DEFAULT_GOAL, ...(clean.goal && typeof clean.goal === "object" ? clean.goal : {}) };
+    Object.keys(clean.days).forEach(day => { if (!Array.isArray(clean.days[day])) delete clean.days[day]; });
+    Object.keys(clean.foods).forEach(name => {
+      const v = clean.foods[name];
+      if (!Array.isArray(v)) { delete clean.foods[name]; return; }
+      clean.foods[name] = [0,1,2,3,4].map(i => Math.max(0, parseNum(v[i]) || 0));
+    });
+    return clean;
+  };
+  let kb = (() => {
+    let saved = null;
+    try { saved = JSON.parse(localStorage.getItem(K_KEY) || "null"); } catch (_) { saved = null; }
+    return { data: kClean(saved), day: kToday(), meal: "Завтрак", food: "", edit: null, size: 0, qty: 1, tab: "all", lib: "foods", cat: "", q: "", editFood: "", draft: { items: [] }, open: "", editing: "", scanned: null };
+  })();
+  const kFoods = () => {
+    const out = {};
+    Object.entries(K_BASE).forEach(([name, values]) => { if (!kb.data.hidden.includes(name)) out[name] = [...values]; });
+    Object.entries(kb.data.foods).forEach(([name, values]) => { if (!kb.data.hidden.includes(name) || !K_BASE[name]) out[name] = [...values]; });
+    return out;
+  };
+  const kSave = () => {
+    try { localStorage.setItem(K_KEY, JSON.stringify(kb.data)); return true; }
+    catch (e) { showError("Не удалось сохранить данные КБЖУ: " + (e?.message || e)); return false; }
+  };
+  const kSum = (items, index) => (Array.isArray(items) ? items : []).reduce((sum, item) => {
+    const value = Math.max(0, parseNum(item?.v?.[index]) || 0);
+    return sum + (item?.quick ? value : value * Math.max(0, parseNum(item?.g) || 0) / 100);
+  }, 0);
+  const kMealNow = () => {
+    const h = new Date().getHours();
+    return h < 11 ? "Завтрак" : h < 16 ? "Обед" : h < 21 ? "Ужин" : "Перекус";
+  };
+  const kGoal = () => {
+    const g = kb.data.goal || K_DEFAULT_GOAL;
+    const w = Math.max(30, Number(state.profile?.weight) || 80);
+    const age = Math.max(14, parseNum(g.age) || 18), height = Math.max(120, parseNum(g.h) || 180);
+    const bmr = Math.round(10*w + 6.25*height - 5*age + (Number(g.sex) || 5));
+    let k = Math.round(bmr * (Number(g.act) || 1.375));
+    if (g.aim === "cut") { const deficit = Math.min(25, Math.max(10, Number(g.def) || 15)) / 100; k = Math.round(k * (1 - deficit)); }
+    if (g.aim === "bulk") k = Math.round(k * 1.1);
+    const trainedToday = (state.history || []).some(x => x.date === kb.day) || !!(state.activeWorkout && state.activeWorkout.date === kb.day);
+    if (g.train && trainedToday) k += 250;
+    const protein = Math.round(w * 1.8), fat = Math.round(w * 0.8), carbs = Math.max(0, Math.round((k - protein*4 - fat*9) / 4));
+    return { bmr, k, p: protein, f: fat, c: carbs };
+  };
   const K_BASE = { "Овсянка": [352,12,6,62,40], "Яйцо": [143,13,10,1,55], "Банан": [96,1.5,0.5,21,120], "Яблоко": [52,0.3,0.2,14,170], "Апельсин": [47,0.9,0.1,12,180], "Куриная грудь": [113,23.6,1.9,0.4,0], "Макароны варёные": [140,5,1,28,200], "Картофель отварной": [82,2,0.4,17,200], "Картофельное пюре": [100,2.1,3.5,15,200], "Картофель запечённый": [93,2.5,0.1,21,200], "Картофель жареный": [192,2.8,9.5,23,200], "Котлета куриная": [190,18,10,8,80], "Котлета говяжья": [240,17,16,9,80], "Котлета свиная": [290,15,22,9,80], "Котлета из индейки": [170,19,8,6,80], "Стейк говяжий": [220,26,13,0,200], "Стейк из индейки": [150,28,4,0,180], "Куриная грудка в панировке (аэрогриль)": [180,26,4,10,170], "Куриная грудка со специями (аэрогриль)": [140,29,2.5,1,170], "Сырники (аэрогриль)": [200,15,7,19,60], "Лосось запечённый": [208,22,13,0,150], "Омлет": [170,11,13,2,150], "Творог 2%": [103,18,2,3.3,180], "Творог 5%": [121,17,5,2,180], "Кефир 2,5%": [53,2.9,2.5,4,250], "Молоко 2,5%": [52,3,2.5,4.7,250], "Греческий йогурт 2%": [73,9,2,4,150], "Сметана 15%": [158,2.6,15,3,20], "Огурец": [15,0.8,0.1,3,100], "Помидор": [20,1,0.2,4,120], "Авокадо": [160,2,15,9,140], "Орехи грецкие": [654,15,65,14,30], "Масло сливочное": [748,0.5,82,0.8,10], "Масло растительное": [899,0,100,0,15], "Протеин (порошок)": [380,75,6,8,30], "Сахар": [399, 0, 0, 99.8, 0], "Соль": [0, 0, 0, 0, 0], "Мука пшеничная": [334, 10.3, 1.1, 70, 0], "Панировочные сухари": [347, 10, 2, 72, 0], "Мёд": [328, 0.8, 0, 81, 0], "Масло оливковое": [898, 0, 99.8, 0, 0], "Майонез": [627, 3, 67, 2.6, 0], "Кетчуп": [100, 1.8, 0.2, 23, 0], "Томатная паста": [100, 4.8, 0, 19, 0], "Соевый соус": [53, 8, 0.6, 5, 0], "Фарш куриный": [143, 17, 8, 0, 0], "Фарш говяжий": [254, 17, 20, 0, 0], "Фарш свиной": [263, 17, 21, 0, 0], "Фарш из индейки": [161, 20, 9, 0, 0], "Лук репчатый": [41, 1.4, 0.2, 8, 0], "Чеснок": [143, 6.5, 0.5, 30, 0], "Морковь": [35, 1.3, 0.1, 7, 0], "Рис сухой": [344, 7, 1, 74, 0], "Гречка сухая": [308, 12.6, 3.3, 57, 0], "Макароны сухие": [350, 12, 1.5, 71, 0], "Котлета свино-говяжья": [260,16,19,8,0], "Филе грудки индейки Индилайт": [105,21,2,1,0], "Хлеб белый": [260,8,3,50,0], "Хлеб чёрный": [210,7,1.3,41,0], "Сыр лёгкий «Тысяча озер»": [260,30,15,0,0], "Сухари с изюмом": [390,9,7,72,0], "Сметана 20% «Простоквашино»": [206,2.5,20,3.4,0], "Молоко сгущённое 8,5%": [328,7.2,8.5,55.5,0], "Мандарин": [38,0.8,0.2,7.5,0], "Грейпфрут": [35,0.7,0.2,6.5,0], "Горчица": [162,8,11,8,0], "Сок Rich/J7 яблочный": [46,0,0,11,0], "Сок Rich/J7 вишнёвый": [50,0,0,12,0], "Сок Rich/J7 апельсиновый": [46,0.5,0,11,0], "Сок Rich/J7 грейпфрутовый": [40,0.3,0,9.5,0], "Коктейль TEOS шоколадный": [60,8,1,4.5,0], "Коктейль TEOS ванильный": [58,8,1,4,0], "Зефир «Шармель»": [320,1,0.1,79,0], "Печенье овсяное": [440,6.5,15,70,0], "Печенье «Полёт» овсяное классическое": [440,6,16,68,0], "Оливье с говядиной (без майонеза)": [100,8,4,8,0], "Крабовый салат (без майонеза)": [100,6,3,12,0], "Салат овощной (без заправки)": [22,1,0.2,4,0], "Бутерброд с красной икрой": [290,13,13,30,0], "Бутерброд с чёрной икрой": [300,13,14,30,0], "Миндаль": [609,19,54,13,0], "Фундук": [651,15,61,9,0], "Кешью": [600,18,48,22,0], "Арахис": [552,26,45,10,0], "Фисташки": [560,20,45,28,0], "Кедровые орехи": [673,14,68,13,0], "Масло кокосовое": [892,0,99,0,0], "Масло льняное": [898,0,99.8,0,0], "Перец чёрный": [251,10,3,39,0], "Паприка": [282,14,13,34,0], "Куркума": [312,10,3,58,0], "Корица": [247,4,1,27,0], "Приправа универсальная": [200,8,3,35,0] };
   const K_SIZES = (() => {
     const out = {}, add = (names, list) => names.split(";").forEach((n) => (out[n] = list));
@@ -2657,7 +2719,18 @@ function normalize(parsed) {
   const kCat = (n) => kb.data.cats?.[n] || K_CATS[K_RULES.find(([r]) => r.test(n))?.[1] ?? 8];
   const kIsDish = (n) => (kb.data.recipes[n]?.items.length || 0) > 1;
   const kCatField = (pre, n) => `<label class="field-label" for="${pre}K">Категория</label><select id="${pre}K">${K_CATS.map((c) => `<option${n && kCat(n) === c ? " selected" : !n && c === "прочее" ? " selected" : ""}>${c}</option>`).join("")}</select>`;
-  const kExtra = (pre, n) => `${kExtra(pre, v.name)}`;
+  const kExtra = (pre, n) => `${kCatField(pre, n)}${kField(pre + "Code", "Штрих-код (необязательно)", n ? kCode(n) : "", "numeric")}`;
+  const kInputs = (pre, item) => {
+    const name = item?.name || "", values = item?.v || [];
+    return `<label class="field-label" for="${pre}Name">Название</label><input id="${pre}Name" value="${esc(name)}" placeholder="Название продукта" />${["Калории на 100 г, ккал", "Белки на 100 г", "Жиры на 100 г", "Углеводы на 100 г"].map((label, i) => kField(pre + i, label, values[i] ?? "")).join("")}${kExtra(pre, name)}`;
+  };
+  const kSaveExtra = (pre, old, name) => {
+    const cat = $(pre + "K")?.value;
+    const code = ($(pre + "Code")?.value || "").replace(/\D/g, "");
+    if (cat) kb.data.cats[name] = cat; else delete kb.data.cats[name];
+    if (code) kb.data.codes[name] = code; else delete kb.data.codes[name];
+    if (old && old !== name) { ["cats", "codes", "units"].forEach(key => { if (kb.data[key][old] !== undefined) { kb.data[key][name] = kb.data[key][old]; delete kb.data[key][old]; } }); }
+  };
   const kLibList = () => Object.entries(kFoods()).filter(([n]) => kIsDish(n) === (kb.lib === "recipes") && (!kb.cat || kCat(n) === kb.cat) && `${n} ${kCat(n)}`.toLowerCase().includes((kb.q || "").trim().toLowerCase()));
   const kLibRows = () => kLibList().map(([n, v]) => kb.editFood === n
     ? `<div class="ex-item" style="display:block">${kInputs("kE", { name: n, v })}<div class="row-2" style="gap:8px"><button type="button" class="btn" data-k="libSave" data-id="${esc(n)}">Сохранить</button><button type="button" class="btn secondary" data-k="libCancel">Отмена</button></div><button type="button" class="btn danger mt-s" data-k="libDel" data-v="${esc(n)}">Удалить блюдо</button></div>`
@@ -2673,6 +2746,22 @@ function normalize(parsed) {
     return `${rec ? `<button type="button" class="btn" data-k="recNew" style="margin-bottom:12px">+ Новое блюдо</button>` : `<details class="new-box"><summary class="btn new-ex">+ Новый продукт</summary><button type="button" class="btn secondary" data-k="scan">Сканировать штрих</button>${kInputs("kN", {})}<button type="button" class="btn" data-k="libAdd">Сохранить продукт</button></details>`}
       <section class="card"><div class="label">${rec ? "Блюда" : "Продукты"} (<span id="kCount">${kLibList().length}</span>)</div><div class="search-box"><input type="search" id="kLib" placeholder="Поиск по названию" value="${esc(kb.q || "")}" aria-label="Поиск" /><button type="button" class="search-x" aria-label="Очистить поиск">×</button></div><div class="k-chips" style="flex-wrap:wrap">${["", ...K_CATS].map((c) => `<button type="button" class="k-chip${(kb.cat || "") === c ? " on" : ""}" style="flex:0 0 auto;padding-left:12px;padding-right:12px" data-k="cat" data-v="${c}">${c || "все"}</button>`).join("")}</div><div id="kLibList">${kLibRows()}</div></section>`;
   };
+  function renderFood() {
+    const day = kb.day || kToday(), entries = kb.data.days[day] || [], goal = kGoal();
+    const totals = [0,1,2,3].map(i => kSum(entries, i));
+    const labels = ["Завтрак", "Обед", "Ужин", "Перекус"];
+    const days = Array.from({ length: 7 }, (_, i) => kDateShift(day, i - 3));
+    const macro = (label, value, target, unit) => `<div class="k-macro"><div class="row-between"><span class="muted small">${label}</span><strong>${Math.round(value)} / ${Math.round(target)} ${unit}</strong></div><div class="progress-bar"><span style="width:${Math.min(100, target > 0 ? value / target * 100 : 0)}%"></span></div></div>`;
+    const mealCard = name => {
+      const items = entries.map((x, i) => ({ ...x, _i: i })).filter(x => x.meal === name);
+      const expanded = kb.open === name;
+      return `<section class="card"><button type="button" class="k-head row-between" data-k="open" data-v="${esc(name)}" aria-expanded="${expanded}"><strong>${name}</strong><span class="row-between"><span class="muted small">${Math.round(kSum(items,0))} ккал</span><span class="k-arrow${expanded ? " open" : ""}">${chev("right")}</span></span></button><div class="acc${expanded ? "" : " closed"}"><div class="mt-s">${items.map(x => `<div class="row-between k-line"><span>${esc(x.name)} <span class="muted small">${x.quick ? "" : `${Math.round(x.g)} г`}</span></span><span class="row-between"><span class="muted small">${Math.round(x.quick ? x.v[0] : x.v[0]*x.g/100)} ккал</span><button type="button" class="k-x" data-k="edit" data-v="${x._i}" aria-label="Изменить">✎</button><button type="button" class="k-x" data-k="del" data-v="${x._i}" aria-label="Удалить">×</button></span></div>`).join("") || `<p class="muted small">Пока пусто</p>`}<button type="button" class="btn secondary mt-s" data-k="add" data-v="${esc(name)}">+ Добавить продукт</button></div></div></section>`;
+    };
+    return `<div id="kDays" class="k-days">${days.map(d => `<button type="button" data-k="day" data-v="${d}" class="${d === day ? "active" : ""}"><strong>${new Date(d+"T12:00:00").toLocaleDateString("ru-RU", {weekday:"short"})}</strong><span>${new Date(d+"T12:00:00").getDate()}</span></button>`).join("")}</div>
+      <section class="card"><div class="row-between"><div><div class="label">ИТОГО ЗА ДЕНЬ</div><div class="h2">${Math.round(totals[0])} <span class="muted small">/ ${goal.k} ккал</span></div></div><button type="button" class="btn secondary sm" data-k="goal">Цели</button></div>${macro("Белки", totals[1], goal.p, "г")}${macro("Жиры", totals[2], goal.f, "г")}${macro("Углеводы", totals[3], goal.c, "г")}</section>
+      ${labels.map(mealCard).join("")}
+      <section class="card"><div class="row-between"><strong>Вода</strong><strong>${Math.round(kb.data.water[day] || 0)} мл</strong></div><div class="row-2 mt-s"><button type="button" class="btn secondary" data-k="water" data-v="-250">− 250 мл</button><button type="button" class="btn secondary" data-k="water" data-v="250">+ 250 мл</button></div><div class="row-2 mt-s"><button type="button" class="btn secondary" data-k="waterAdd">Другое количество</button><button type="button" class="btn secondary" data-k="mealSave" data-v="${esc(kMealNow())}">Сохранить приём</button></div></section>`;
+  }
   const renderFoods = () => `<button class="btn secondary sm" data-action="goto" data-tab="${parentTab()}" style="margin-bottom:12px">${chev("left")} Назад</button>
     <div class="seg" data-seg="lib" role="group" aria-label="Библиотека" style="--n:3;--p:${Math.max(0, ["foods", "recipes", "meals"].indexOf(kb.lib))}"><i class="seg-pill"></i>${[["foods", "Продукты"], ["recipes", "Блюда"], ["meals", "Мои приёмы"]].map(([t, l]) => `<button type="button" data-k="tab" data-mode="${t}" aria-pressed="${(kb.lib || "foods") === t}">${l}</button>`).join("")}</div>
     <div id="kLibBody">${kLibBody()}</div>`;
@@ -4434,7 +4523,7 @@ function normalize(parsed) {
     autoFinish();
     render();
     if ("serviceWorker" in navigator && location.protocol === "https:") {
-      navigator.serviceWorker.register("sw.js").catch((e) => console.warn("GymTrack: service worker не зарегистрирован", e));
+      navigator.serviceWorker.register("sw.js?v=18.4.1").catch((e) => console.warn("GymTrack: service worker не зарегистрирован", e));
     }
   } catch (error) {
     console.error("GymTrack: ошибка запуска", error);
