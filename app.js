@@ -950,6 +950,7 @@ function normalize(parsed) {
     if (!isBody && !isTime && !(w > 0)) { flash("Укажите вес"); return; }
     it.sets.push({ at: Date.now(), weight: w, reps: isTime ? 0 : r, ...(isTime ? { sec: r } : {}), coeff: it.coeff, bw: isBody ? Number(state.profile.weight) || 0 : 0 });
     aw.lastSetAt = Date.now();
+    aw.lastPaused = aw.pausedTotal || 0; // паузы до последнего подхода
     it.draftSets?.splice(k, 1);
     saveState();
     render();
@@ -1096,7 +1097,7 @@ function normalize(parsed) {
   function finishWorkout(auto) {
     hideToast();
     const cur = state.activeWorkout;
-    const prevAt = cur && (cur.lastSetAt || cur.startedAt), t0 = Date.now();
+    const prevAt = cur && (cur.lastSetAt || cur.startedAt), prevPaused = cur?.lastPaused, t0 = Date.now();
     creditDrafts();
     // при автозавершении дозаписанные строки не удлиняют тренировку
     if (auto && cur) cur.items.forEach((it) => it.sets.forEach((x) => { if (x.at >= t0) x.at = prevAt; }));
@@ -1122,7 +1123,7 @@ function normalize(parsed) {
       title: aw.title,
       date: isoFromTs(aw.startedAt), // дата начала: тренировка после полуночи не «уезжает» на другой день
       startedAt: aw.startedAt,
-      durationMin: Math.max(1, Math.round((end - aw.startedAt - (aw.pausedTotal || 0)) / 60000)),
+      durationMin: Math.max(1, Math.round((end - aw.startedAt - ((auto ? prevPaused : undefined) ?? aw.pausedTotal ?? 0)) / 60000)),
       setsCount: items.reduce((a, it) => a + it.sets.length, 0),
       tonnage: Math.round(tonnage),
       items: items.map(({ exId, name, muscle, type, coeff, sets }) => ({ exId, name, muscle, type: type || exById(exId)?.type || "weight", coeff, sets }))
@@ -2385,10 +2386,14 @@ function normalize(parsed) {
         if (!parsed || typeof parsed !== "object" || !Array.isArray(parsed.history)) throw Object.assign(new Error("это не резервная копия GymTrack"), { gt: 203 });
         if (parsed.history.some((h) => !h || !/^\d{4}-\d{2}-\d{2}$/.test(h.date))) throw Object.assign(new Error("в файле есть тренировки с некорректной датой"), { gt: 204 });
         ask(`Заменить текущие данные? Тренировок сейчас: ${state.history.length}, в файле: ${parsed.history.length}.`, "Заменить", () => {
-          const next = normalize(parsed);
+          let next, food = null;
+          try {
+            next = normalize(parsed);
+            if (parsed.kbju) food = kClean(parsed.kbju);
+          } catch (e) { showError("Ошибка 205: не удалось импортировать файл, " + e.message); return; }
           const prev = locked ? null : state;
           const prevFood = kb.data;
-          if (parsed.kbju) { kb.data = kClean(parsed.kbju); kSave(); }
+          if (food) { kb.data = food; kSave(); }
           delete next.kbju;
           delete next.foodLibrary;
           state = next;
@@ -2396,11 +2401,12 @@ function normalize(parsed) {
           ui.editGoal = null;
           ui.goalForm = null;
           locked = false;
-          saveState();
-          saveCheckpoint();
           $("errorBanner").innerHTML = "";
+          const saved = saveState();
+          if (saved) saveCheckpoint();
           render();
-          if (prev) toast("Данные импортированы", "Отменить", () => { state = prev; kb.data = prevFood; kSave(); saveCheckpoint(); });
+          if (!saved) return;
+          if (prev) toast("Данные импортированы", "Отменить", () => { state = prev; ui.drafts = {}; kb.data = prevFood; kSave(); saveState(); saveCheckpoint(); render(); });
           else flash("Данные импортированы");
         });
       } catch (e) {
@@ -2743,7 +2749,7 @@ function normalize(parsed) {
   const kExtra = (pre, n) => `${kField(pre + "U", "Меры, г (например: Слайс=20, Шт.=25)", (kSizes(n) || []).map(([l, g]) => `${l}=${g}`).join(", "), "text")}${kField(pre + "C", "Штрихкод", kCode(n), "numeric")}${kCatField(pre, n)}`;
   // меры, штрихкод и категория из формы; при переименовании старые записи удаляются
   function kSaveExtra(pre, old, name) {
-    const units = $(pre + "U").value.split(/[,;]\s+|;/).map((x) => x.split("=")).map(([l, g]) => [(l || "").trim(), parseNum(g || "")]).filter(([l, g]) => l && g > 0);
+    const units = $(pre + "U").value.split(/;|,\s+|,(?=[^\d,;]*=)/).map((x) => x.split("=")).map(([l, g]) => [(l || "").trim(), parseNum(g || "")]).filter(([l, g]) => l && g > 0);
     const code = $(pre + "C").value.replace(/\D/g, ""), cat = $(pre + "K").value;
     if (old && old !== name) {
       delete kb.data.units[old]; delete kb.data.codes[old]; delete kb.data.cats[old];
@@ -2769,7 +2775,7 @@ function normalize(parsed) {
   const kLoad = () => {
     let raw = null;
     try { raw = localStorage.getItem(K_KEY); return kClean(JSON.parse(raw)); }
-    catch (_) { try { if (raw) localStorage.setItem(K_KEY + "_broken", raw); } catch (__) {} return kEmpty(); }
+    catch (_) { try { if (raw) localStorage.setItem(K_KEY + "_broken", raw); } catch (__) {} if (raw) showError("Ошибка 115: Дневник питания повреждён. Повреждённая копия сохранена на устройстве."); return kEmpty(); }
   };
   const kb = { data: kLoad(), day: "", open: "", meal: "", food: "" };
   const kSave = () => { try { kb.data = kClean(kb.data); localStorage.setItem(K_KEY, JSON.stringify(kb.data)); } catch (_) { showError("Ошибка 114: Не удалось сохранить дневник питания"); } };
@@ -2791,6 +2797,8 @@ function normalize(parsed) {
     const o = ui.tipsOpen ? " open" : "";
     return `<section class="card"><button class="collapse-header${o}" type="button" data-action="collapse" data-tips="1"><span class="set-title">Чем добрать белок</span><span class="chevron">${chev("right")}</span></button><div class="collapse-wrap${o}"><div class="collapse-inner"><div style="padding-top:12px"><div class="muted small">Не хватает ${lack} г</div>${tips.map(([n, v]) => `<button type="button" class="k-pick" data-k="tip" data-v="${esc(n)}" data-g="${Math.round(lack / v[1] * 10) * 10}"><span>${esc(n)}</span><span class="muted small">${Math.round(lack / v[1] * 10) * 10} г</span></button>`).join("")}</div></div></div></section>`;
   }
+  // приложение осталось открытым после полуночи: переключаем дневник на новый день
+  document.addEventListener("visibilitychange", () => { if (!document.hidden && kb.seen && kb.seen !== todayISO() && (ui.tab === "food" || ui.tab === "home")) render(); });
   function kWaterCard() {
     if (state.settings.water === false) return "";
     const ml = kb.data.water[kb.day] || 0, goal = Math.round((Number(state.profile.weight) || 80) * 3) * 10;
@@ -3016,7 +3024,7 @@ function normalize(parsed) {
     .map(({ m, i }) => `<div class="row-between k-pick"><button type="button" class="k-head" data-k="myAdd" data-v="${i}"><span>${esc(m.name)}</span><span class="muted small">ккал ${Math.round(kSum(m.items, 0))} · ${esc(m.items.map((x) => x.name).join(", "))}</span></button><button type="button" class="k-x" data-k="myDel" data-v="${i}" aria-label="Удалить">✕</button></div>`).join("") || `<p class="muted small">Пока пусто. Раскройте приём пищи и нажмите «Сохранить приём».</p>`;
   const kList = (q) => kb.tab === "my" ? kMy(q) : kTabNames().filter((n) => kFoods()[n]).map((n) => [n, kFoods()[n]]).filter(([n]) => n.toLowerCase().includes(q.trim().toLowerCase()))
     .map(([n, v]) => `<button type="button" class="k-pick" data-k="food" data-v="${esc(n)}"><span>${esc(n)}</span><span class="muted small">ккал ${v[0]} / 100 г</span></button>`).join("") || `<p class="muted small">Не найдено. Добавьте новое блюдо.</p>`;
-  let qrScanner = null, qrLibPromise = null, barSessionId = 0, scanProgTimer = 0;
+  let qrScanner = null, qrLibPromise = null, barSessionId = 0, scanProgTimer = 0, scanIdleTimer = 0;
 
   function setScanProgress(pct, text) {
     const wrap = $("kScanProgWrap"), bar = $("kScanProgBar"), pEl = $("kScanProgPct"), lEl = $("kScanProgLbl");
@@ -3032,6 +3040,7 @@ function normalize(parsed) {
   function stopBarcodeCamera() {
     barSessionId++;
     clearInterval(scanProgTimer); scanProgTimer = 0;
+    clearTimeout(scanIdleTimer); scanIdleTimer = 0;
     const inst = qrScanner;
     qrScanner = null;
     if (inst) {
@@ -3106,12 +3115,6 @@ function normalize(parsed) {
   }
 
   async function lookupBarcode(code) {
-    const own = Object.keys(kFoods()).find((n) => kCode(n) && kCode(n) === String(code).replace(/\D/g, ""));
-    if (own && $("kScanRes")) {
-      kb.scanned = { code: kCode(own), name: own, v: kFoods()[own].slice(0, 4) };
-      scanShow(`<section class="card mt-s"><strong>${esc(own)}</strong><div class="muted small mt-s">Из вашей библиотеки</div><button type="button" class="btn mt-s" data-k="scanAdd">Добавить в приём пищи</button></section>`);
-      return;
-    }
     const parsed = extractBarcodeFromRaw(code);
     const clean = parsed.code;
     if (clean.length < 4) {
@@ -3122,6 +3125,16 @@ function normalize(parsed) {
     stopBarcodeCamera();
     try { if (navigator.vibrate && state.settings.haptics !== false) navigator.vibrate(55); } catch (_) {}
     if ($("kBarCode")) $("kBarCode").value = clean;
+    // сравнение без ведущих нулей: код «Честного знака» (GTIN) находит обычный штрихкод
+    const norm = (x) => String(x).replace(/\D/g, "").replace(/^0+/, "");
+    const own = Object.keys(kFoods()).find((n) => kCode(n) && norm(kCode(n)) === norm(clean));
+    if (own && $("kScanRes")) {
+      kb.scanned = { code: kCode(own), name: own, v: kFoods()[own].slice(0, 4) };
+      setScanProgress(null);
+      if ($("kScanMsg")) $("kScanMsg").textContent = "";
+      scanShow(`<section class="card mt-s"><strong>${esc(own)}</strong><div class="muted small mt-s">Из вашей библиотеки</div><button type="button" class="btn mt-s" data-k="scanAdd">Добавить в приём пищи</button></section>`);
+      return;
+    }
     scanHide();
     if ($("kScanMsg")) $("kScanMsg").textContent = parsed.isDM ? `Честный ЗНАК → ${clean}` : `Код ${clean}`;
 
@@ -3139,12 +3152,13 @@ function normalize(parsed) {
     const ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
     const timeoutId = ctrl ? setTimeout(() => ctrl.abort(), 12000) : 0;
 
+    const mine = barSessionId;
     try {
-      const mine = barSessionId;
       const res = await fetch(`https://world.openfoodfacts.org/api/v0/product/${encodeURIComponent(clean)}.json`, ctrl ? { signal: ctrl.signal } : undefined);
+      if (mine !== barSessionId) { clearTimeout(timeoutId); return; }
       setScanProgress(92, "Обработка данных...");
       const data = await res.json();
-      if (mine !== barSessionId) return;
+      if (mine !== barSessionId) { clearTimeout(timeoutId); return; }
       if (timeoutId) clearTimeout(timeoutId);
       clearInterval(scanProgTimer); scanProgTimer = 0;
 
@@ -3170,6 +3184,7 @@ function normalize(parsed) {
       }
     } catch (err) {
       if (timeoutId) clearTimeout(timeoutId);
+      if (mine !== barSessionId) return;
       clearInterval(scanProgTimer); scanProgTimer = 0;
       setScanProgress(null);
       if ($("kScanMsg")) {
@@ -3184,22 +3199,29 @@ function normalize(parsed) {
     if (!file) return;
     setScanProgress(30, "Анализ фото...");
     if ($("kScanMsg")) $("kScanMsg").textContent = "";
+    let session = barSessionId, tmp = null;
     try {
       const H5Q = await loadHtml5Qrcode();
+      if (session !== barSessionId) return;
       stopBarcodeCamera();
+      session = barSessionId;
       if (!$("kQrReader")) return;
-      const tmp = new H5Q("kQrReader", { verbose: false, experimentalFeatures: { useBarCodeDetectorIfSupported: true } });
+      tmp = new H5Q("kQrReader", { verbose: false, experimentalFeatures: { useBarCodeDetectorIfSupported: true } });
       const decoded = await tmp.scanFile(file, false);
       try { tmp.clear(); } catch (_) {}
+      if (session !== barSessionId) return;
       setScanProgress(60, "Код найден!");
       lookupBarcode(decoded);
     } catch (_) {
+      try { tmp?.clear(); } catch (_) {}
+      if (session !== barSessionId) return;
       setScanProgress(null);
+      setTimeout(() => { if (session === barSessionId) startLiveScan(session, true); }, 0);
       if ($("kScanMsg")) $("kScanMsg").textContent = "Ошибка 305: Код на фото не распознан — снимите ближе/ровнее или введите цифры.";
     }
   }
 
-  async function startLiveScan(mySession) {
+  async function startLiveScan(mySession, keepMsg) {
     const msg = $("kScanMsg");
     if (!window.isSecureContext && location.hostname !== "localhost" && location.hostname !== "127.0.0.1") {
       if (msg) msg.textContent = "Ошибка 306: Живая камера работает только по HTTPS.";
@@ -3240,7 +3262,7 @@ function normalize(parsed) {
       };
 
       const cfgBase = {
-        fps: 15,
+        fps: 8,
         qrbox: (vw, vh) => {
           const safeW = Math.max(50, Math.floor(vw));
           const safeH = Math.max(50, Math.floor(vh));
@@ -3248,11 +3270,11 @@ function normalize(parsed) {
           const h = Math.min(safeH, Math.max(50, Math.min(500, Math.floor(w * 0.6))));
           return { width: w, height: h };
         },
-        disableFlip: false
+        disableFlip: true
       };
 
       const attempts = [
-        [{ facingMode: "environment" }, { ...cfgBase, videoConstraints: { facingMode: { ideal: "environment" }, width: { ideal: 1920 }, height: { ideal: 1080 } } }],
+        [{ facingMode: "environment" }, { ...cfgBase, videoConstraints: { facingMode: { ideal: "environment" }, width: { ideal: 1280 }, height: { ideal: 720 } } }],
         [{ facingMode: "environment" }, cfgBase],
         [{ facingMode: "user" }, cfgBase]
       ];
@@ -3329,7 +3351,11 @@ function normalize(parsed) {
         }
       } catch (_) {}
 
-      if (msg && !handled) msg.textContent = "Держите код в 20–30 см от камеры";
+      if (msg && !handled && !keepMsg) msg.textContent = "Держите код в 20–30 см от камеры";
+      if (!handled) scanIdleTimer = setTimeout(() => {
+        stopBarcodeCamera();
+        if (msg) msg.textContent = "Камера выключена для экономии заряда. Нажмите «Очистить / новый».";
+      }, 30000);
     } catch (err) {
       if (mySession !== barSessionId || !msg) return;
       const txt = String((err && (err.message || err.name)) || err || "");
@@ -3490,6 +3516,7 @@ function normalize(parsed) {
       if (kFoods()[name] && !same(kFoods()[name])) name = `${p.name} (${p.code})`;
       kb.data.hidden = kb.data.hidden.filter((n) => n !== name);
       if (!same(kFoods()[name])) kb.data.foods[name] = [...p.v, 100];
+      if (p.code) kb.data.codes[name] = p.code; // следующий скан найдёт продукт без сети
       kSave();
       scanHide(() => kAmount(name));
     }
@@ -3537,7 +3564,7 @@ function normalize(parsed) {
       const name = $("kMName").value.trim(), items = (kb.data.days[kb.day] || []).filter((x) => x.meal === kb.meal).map(({ meal, ...x }) => ({ ...x }));
       if (!name) return $("kMName").focus();
       if (items.length) kb.data.meals.push({ name, items });
-      kSave(); kClose(); flash("Приём пищи сохранён");
+      kSave(); kClose(); flash(items.length ? "Приём пищи сохранён" : "В этом приёме нет продуктов");
     }
     else if (a === "myAdd") {
       const add = kb.data.meals[Number(v)].items.map((x) => ({ ...x, meal: kb.meal }));
@@ -3589,7 +3616,7 @@ function normalize(parsed) {
     } else if (a === "saveFood") {
       const name = $("kName").value.trim();
       if (!name) return $("kName").focus();
-      if (Object.hasOwn(kb.data.foods, name) && kb.editing !== name) { flash("Блюдо с таким названием уже есть"); return; }
+      if (kFoods()[name] && kb.editing !== name) { flash("Блюдо с таким названием уже есть"); return; }
       kb.data.hidden = (kb.data.hidden || []).filter((n) => n !== name);
       kb.data.foods[name] = [...[0, 1, 2, 3].map((i) => Math.max(0, parseNum($("k" + i).value) || 0)), 0];
       if (kb.editing && kb.editing !== name) delete kb.data.foods[kb.editing];
@@ -3992,7 +4019,7 @@ function normalize(parsed) {
       case "hist-del-set": ui.draft.items[i].sets.splice(j, 1); render(); break;
       case "hist-add-set": {
         const it = ui.draft.items[i], sets = it.sets, last = sets[sets.length - 1], type = typeOf(it);
-        sets.push(last ? { ...last } : { weight: 0, reps: type === "time" ? 0 : 1, ...(type === "time" ? { sec: 1 } : {}), coeff: it.coeff, bw: type === "bodyweight" ? Number(state.profile.weight) || 0 : 0 });
+        sets.push(last ? { ...last, pr: false } : { weight: 0, reps: type === "time" ? 0 : 1, ...(type === "time" ? { sec: 1 } : {}), coeff: it.coeff, bw: type === "bodyweight" ? Number(state.profile.weight) || 0 : 0 });
         render();
         break;
       }
@@ -4046,7 +4073,13 @@ function normalize(parsed) {
 
   let draftTimer = 0;
   window.addEventListener("pagehide", () => { stopBarcodeCamera(); if (draftTimer) { clearTimeout(draftTimer); saveState(); } });
-  document.addEventListener("visibilitychange", () => { if (document.hidden) stopBarcodeCamera(); });
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) return;
+    if (draftTimer) { clearTimeout(draftTimer); draftTimer = 0; saveState(); } // не терять только что введённое
+    const msg = qrScanner && $("kScanMsg");
+    stopBarcodeCamera();
+    if (msg) msg.textContent = "Камера выключена. Нажмите «Очистить / новый».";
+  });
 
   // Ввод: черновики подхода, поиск, фильтры, профиль
   document.addEventListener("input", (e) => {
@@ -4058,7 +4091,7 @@ function normalize(parsed) {
       const row = it.draftSets?.[Number(t.dataset.k)];
       if (row) row[t.dataset.draft] = t.value;
       clearTimeout(draftTimer);
-      draftTimer = setTimeout(saveState, 300);
+      draftTimer = setTimeout(() => { draftTimer = 0; saveState(); }, 300);
       return;
     }
     if (t.dataset && t.dataset.gf && t.tagName !== "SELECT") {
@@ -4735,6 +4768,7 @@ function normalize(parsed) {
   /* ------------------------------- Запуск ------------------------------- */
 
   loadState();
+  navigator.storage?.persist?.().catch(() => {}); // просим браузер не очищать данные
   if (!state.settings.seed95) {
     ["Грудь/Бицепс/Трицепс", "Спина/Плечи/Предплечья", "Ноги", "Верх"].forEach((name) => {
       if (!state.programs.some((p) => p.name === name)) state.programs.push({ id: uid("p"), name, exercises: [] });
