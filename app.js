@@ -432,6 +432,36 @@ function normalize(parsed) {
 
   function flash(text) { toast(text); }
 
+  // Уведомление можно смахнуть в любую сторону; действие «Отменить» при этом не выполняется
+  let toastSwipe = null;
+  const toastBox = $("toast");
+  toastBox.style.touchAction = "none";
+  toastBox.addEventListener("pointerdown", (e) => {
+    if (e.target.closest("button") || toastAnim) return;
+    toastSwipe = { x: e.clientX, y: e.clientY };
+    toastBox.setPointerCapture(e.pointerId);
+  });
+  toastBox.addEventListener("pointermove", (e) => {
+    if (toastSwipe) toastBox.style.translate = `${e.clientX - toastSwipe.x}px ${e.clientY - toastSwipe.y}px`;
+  });
+  const endToastSwipe = (e) => {
+    if (!toastSwipe) return;
+    const dx = e.clientX - toastSwipe.x, dy = e.clientY - toastSwipe.y, d = Math.hypot(dx, dy), from = toastBox.style.translate || "0px 0px";
+    toastSwipe = null;
+    toastBox.style.translate = "";
+    if (toastBox.hidden || toastAnim) return;
+    if (e.type === "pointercancel" || d < 40) { if (!toastStill()) toastBox.animate([{ translate: from }, { translate: "0px 0px" }], { duration: 200, easing: "ease-out" }); return; }
+    clearTimeout(toastTimer);
+    clearInterval(countTimer);
+    toastAction = null;
+    if (toastStill()) { toastBox.hidden = true; return; }
+    toastBox.style.pointerEvents = "none";
+    toastAnim = toastBox.animate([{ translate: from, opacity: 1 }, { translate: `${(dx / d) * 500}px ${(dy / d) * 500}px`, opacity: 0 }], { duration: 240, easing: "ease-in", fill: "forwards" });
+    toastAnim.onfinish = () => { toastBox.hidden = true; toastBox.style.pointerEvents = ""; toastAnim.cancel(); toastAnim = null; };
+  };
+  toastBox.addEventListener("pointerup", endToastSwipe);
+  toastBox.addEventListener("pointercancel", endToastSwipe);
+
   $("toastBtn").addEventListener("click", () => {
     const fn = toastAction;
     hideToast();
@@ -988,6 +1018,24 @@ function normalize(parsed) {
   }
 
   // Виджет на главной в состоянии «идёт тренировка»
+  function revealPicker(delay) {
+    const picker = $("view").querySelector("[data-picker]");
+    if (!picker || ui.tab !== "home" || still()) return;
+    const ease = "cubic-bezier(0.32, 0.72, 0, 1)", run = (el, frames, duration, wait) => el.animate(frames, { duration, delay: delay + wait, easing: ease, fill: "backwards" });
+    const rise = [{ opacity: 0, transform: "translateY(12px)" }, { opacity: 1, transform: "none" }];
+    run(picker, rise, 600, 0);
+    const wrap = picker.querySelector(".collapse-wrap.open");
+    if (!wrap) return;
+    run(wrap, [{ gridTemplateRows: "0fr", opacity: 0 }, { gridTemplateRows: "1fr", opacity: 1 }], 900, 250);
+    wrap.querySelectorAll("button").forEach((b, i) => run(b, rise, 500, 550 + i * 140));
+  }
+  function revealHome() {
+    const hero = $("view").firstElementChild;
+    if (!hero || ui.tab !== "home" || still()) return;
+    hero.animate([{ opacity: 0, transform: "translateY(14px)" }, { opacity: 1, transform: "none" }], { duration: 650, delay: 150, easing: "cubic-bezier(0.32, 0.72, 0, 1)", fill: "backwards" });
+    revealPicker(700);
+  }
+
   function activeWidget() {
     const t = document.createElement("template");
     t.innerHTML = renderHome().trim();
@@ -1033,6 +1081,7 @@ function normalize(parsed) {
       widget.remove();
     }
     morphWidget(widget, height, fromWorkout ? 380 : 0);
+    revealPicker(fromWorkout ? 900 : 520);
   }
 
   function finishWorkout(auto) {
@@ -1178,7 +1227,8 @@ function normalize(parsed) {
       <div class="oh-glass">${sets || `<div class="oh-set muted">Пока нет подходов</div>`}</div>
       <div class="oh-wheels">${wheel("r", isTime ? "секунды" : "повторения", wheelVals(ui.one.r, repStep(it), isTime ? 600 : 100))}${wheel("w", isBody || isTime ? "+ вес, кг" : "вес, кг", wheelVals(ui.one.w, 1, 300))}</div>
       <div class="oh-chips">${chip("r", -repStep(it))}${chip("r", repStep(it))}${chip("w", -0.5)}${chip("w", 0.5)}</div>
-      <div class="oh-bottom"><button class="btn secondary oh-rep" data-action="repeat" data-i="${i}" aria-label="Повторить подход" ${rep ? "" : "disabled"}><b>↻</b>${rep ? `<small>${esc(setShort(rep, isBody))}</small>` : ""}</button><button class="btn" data-action="one-save">Записать подход</button><button class="btn secondary" data-action="one-undo" aria-label="Удалить последний подход" ${it.sets.length ? "" : "disabled"}>✕</button></div>
+      <div class="oh-chips"><button class="btn secondary" data-action="repeat" data-i="${i}" aria-label="Повторить прошлый подход" ${rep ? "" : "disabled"}>↻ подход</button><button class="btn secondary" data-action="repeat-prev" data-i="${i}" aria-label="Повторить подход прошлой тренировки" ${prev ? "" : "disabled"}>↻ прошлая</button></div>
+      <div class="oh-bottom"><button class="btn" data-action="one-save">Записать подход</button><button class="btn secondary" data-action="one-undo" aria-label="Удалить последний подход" ${it.sets.length ? "" : "disabled"}>✕</button></div>
     </div>`;
   }
   function wheelSet(el, v) {
@@ -2246,7 +2296,7 @@ function normalize(parsed) {
 
   function renderProfile() {
     const lib = (tab, title, text) => `<section class="card tappable" data-action="goto" data-tab="${tab}"><div class="row-between"><div class="h2">${title}</div><span class="muted small">все ${chev("right")}</span></div><div class="muted small">${text}</div></section>`;
-    return profileBody(lib("programs", "Упражнения", `Всего: ${state.exercises.length}`) + (state.settings.kbju === false ? "" : lib("foods", "Продукты", `Всего: ${Object.keys(kFoods()).length}`))) + `<p class="muted small" style="text-align:center">v18.11 | 26.12.26</p>`;
+    return profileBody(lib("programs", "Упражнения", `Всего: ${state.exercises.length}`) + (state.settings.kbju === false ? "" : lib("foods", "Продукты", `Всего: ${Object.keys(kFoods()).length}`))) + `<p class="muted small" style="text-align:center">v18.13 | 26.12.26</p>`;
   }
 
   function profileBody(libs) {
@@ -3511,14 +3561,13 @@ function normalize(parsed) {
     stopBarcodeCamera();
     resetFilters();
     const changed = ui.tab !== tab;
-    const keep = tabsNow().includes(tab) || ui.back[ui.tab] === tab;
-    if (changed) ui.scroll[ui.tab] = window.scrollY;
+    if (changed) { ui.oneHand = false; ui.oneId = null; }
     if (changed) Object.assign(ui, { search: "", muscle: "all", recSearch: "", histDate: "", calMonth: "", metric: "score", progEx: null });
     ui.tab = tab;
     try { history.replaceState(null, "", "#" + tab); } catch (_) { /* ignore */ }
     render();
     if (changed) { const v = $("view"); v.classList.remove("view-enter"); void v.offsetWidth; v.classList.add("view-enter"); }
-    window.scrollTo(0, changed && keep ? ui.scroll[tab] || 0 : 0);
+    window.scrollTo(0, 0);
   }
 
   function tickTimers() {
@@ -3659,8 +3708,11 @@ function normalize(parsed) {
           delete el.dataset.busy;
         }, still() ? 0 : 140);
         break;
+      case "repeat-prev":
       case "repeat": {
-        const src = lastSet(state.activeWorkout.items[i]);
+        const it = state.activeWorkout.items[i];
+        const past = el.dataset.action === "repeat-prev" ? lastSession(it.exId)?.sets : null;
+        const src = past ? past[Math.min(it.sets.length, past.length - 1)] : lastSet(it); // тот же по счёту подход, что в прошлый раз
         if (!src) return;
         const rows = (state.activeWorkout.items[i].draftSets ||= []);
         rows.splice(0, rows[0] && !rows[0].w && !rows[0].r ? 1 : 0, { w: String(src.weight || ""), r: String(src.sec || src.reps) });
@@ -4190,7 +4242,7 @@ function normalize(parsed) {
   $("app").addEventListener("touchstart", (e) => {
     const p = e.touches[0];
     const blocked = e.touches.length > 1 || p.clientX < 24 || p.clientX > window.innerWidth - 24 ||
-      e.target.closest("input, select, textarea, svg, .seg, .k-days, [data-drag], [data-cal], .oh");
+      e.target.closest("input, select, textarea, svg, .seg, .k-days, [data-drag], [data-cal], .oh, .toast");
     swipe = blocked ? null : { x: p.clientX, y: p.clientY, t: e.timeStamp, scroll: window.scrollY };
   }, { passive: true });
   $("app").addEventListener("touchcancel", () => { swipe = null; }, { passive: true });
@@ -4365,7 +4417,7 @@ function normalize(parsed) {
     let left = 5, timer = 0;
     const back = el.querySelector("[data-back]");
     const close = () => { clearInterval(timer); dismiss(el); };
-    el.querySelector("[data-ok]").onclick = close;
+    el.querySelector("[data-ok]").onclick = () => { close(); revealHome(); };
     if (back) {
       timer = setInterval(() => { if (--left > 0) back.textContent = `Вернуться назад (${left})`; else {
         clearInterval(timer);
