@@ -1,7 +1,17 @@
 // GymTrack: запуск из сохранённой копии, обновление в фоне; остальные файлы — сначала сеть
-const CACHE = "gymtrack-v18.23";
+const CACHE = "gymtrack-v18.27";
+// библиотеки сканера: своя копия, которая переживает обновления приложения
+const ZX = "https://cdn.jsdelivr.net/npm/zxing-wasm@3.1.6/dist/";
+const LIBS = [ZX + "iife/reader/index.js", ZX + "reader/zxing_reader.wasm", "https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js"];
+const lib = (url) => caches.open("gt-lib-v1").then(async (c) => {
+  const hit = await c.match(url);
+  if (hit) return hit;
+  const res = await fetch(url, { mode: "cors" });
+  if (res.ok) await c.put(url, res.clone());
+  return res;
+});
 self.addEventListener("install", (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(["./", "index.html", "app.js?v=18.23"].map((u) => new Request(u, { cache: "reload" })))).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(["./", "index.html", "app.js?v=18.27"].map((u) => new Request(u, { cache: "reload" })))).then(() => Promise.allSettled(LIBS.map(lib))).then(() => self.skipWaiting()));
 });
 self.addEventListener("activate", (e) => e.waitUntil(
   caches.keys()
@@ -10,6 +20,7 @@ self.addEventListener("activate", (e) => e.waitUntil(
 ));
 self.addEventListener("fetch", (e) => {
   const req = e.request;
+  if (LIBS.includes(req.url)) { e.respondWith(lib(req.url)); return; }
   if (req.method !== "GET" || new URL(req.url).origin !== location.origin) return;
   // страница открывается сразу из копии (без чёрного экрана), свежая версия скачивается в фоне
   if (req.mode === "navigate") {

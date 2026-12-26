@@ -1,6 +1,8 @@
   /* Единый стандарт плавности анимаций GymTrack (автоматически применяется ко всем JS/WAAPI анимациям) */
   const GT_EASE = "cubic-bezier(0.4, 0, 0.2, 1)";
   const GT_DUR = 450;
+  // номер версии берётся из адреса app.js?v=…, тот же, что на заставке
+  const APP_VER = document.currentScript?.src.split("?v=")[1] || "";
   const GT_DUR_FAST = 300;
 
 (() => {
@@ -2326,7 +2328,7 @@ function normalize(parsed) {
 
   function renderProfile() {
     const lib = (tab, title, text) => `<section class="card tappable" data-action="goto" data-tab="${tab}"><div class="row-between"><div class="h2">${title}</div><span class="muted small">все ${chev("right")}</span></div><div class="muted small">${text}</div></section>`;
-    return profileBody(lib("programs", "Упражнения", `Всего: ${state.exercises.length}`) + (state.settings.kbju === false ? "" : lib("foods", "Продукты", `Всего: ${Object.keys(kFoods()).length}`))) + `<p class="muted small" style="text-align:center">v18.17 | 26.12.26</p>`;
+    return profileBody(lib("programs", "Упражнения", `Всего: ${state.exercises.length}`) + (state.settings.kbju === false ? "" : lib("foods", "Продукты", `Всего: ${Object.keys(kFoods()).length}`))) + `<p class="muted small" style="text-align:center">v${APP_VER} | 26.12.26</p>`;
   }
 
   function profileBody(libs) {
@@ -2992,10 +2994,11 @@ function normalize(parsed) {
     kb.data.foods[name] = [...[0, 1, 2, 3].map((i) => Math.max(0, parseNum($(pre + i).value) || 0)), portion];
     kb.editFood = ""; kSave(); render(); flash("Блюдо сохранено");
   }
-  const kFoodForm = (name, back) => {
+  const kFoodForm = (name, back, code = "") => {
+    kb.newCode = code;
     const v = name ? kFoods()[name] : [];
     kb.editing = name;
-    kModal(`<div class="h2">${name ? "Изменение блюда" : "Добавление блюда"}</div>${kField("kName", "Название", name, "text")}${["Калории на 100 г, ккал", "Белки на 100 г", "Жиры на 100 г", "Углеводы на 100 г"].map((t, i) => kField("k" + i, t, v[i] ?? "")).join("")}<button type="button" class="btn k-save" data-k="saveFood">Сохранить</button>`, back);
+    kModal(`<div class="h2">${name ? "Изменение блюда" : "Добавление блюда"}</div>${code ? `<p class="small muted">Штрихкод ${esc(code)} сохранится вместе с блюдом</p>` : ""}${kField("kName", "Название", name, "text")}${["Калории на 100 г, ккал", "Белки на 100 г", "Жиры на 100 г", "Углеводы на 100 г"].map((t, i) => kField("k" + i, t, v[i] ?? "")).join("")}<button type="button" class="btn k-save" data-k="saveFood">Сохранить</button>`, back);
   };
   const kModal = (html, back) => {
     stopBarcodeCamera();
@@ -3086,6 +3089,95 @@ function normalize(parsed) {
     return qrLibPromise;
   }
 
+  /* Быстрый распознаватель: встроенный в браузер, где он есть, иначе ZXing-C++ (WebAssembly).
+     Повторяет вызовы Html5Qrcode (start, stop, clear, scanFile), который остаётся запасным. */
+  const ZX = "https://cdn.jsdelivr.net/npm/zxing-wasm@3.1.6/dist/";
+  let scanEnginePromise = null;
+  async function makeDecoder() {
+    const native = ["data_matrix", "ean_13", "ean_8", "upc_a", "upc_e", "code_128", "code_39"];
+    const have = await window.BarcodeDetector?.getSupportedFormats?.().catch(() => []);
+    if (have && native.every((f) => have.includes(f))) {
+      const d = new window.BarcodeDetector({ formats: native });
+      return async (canvas) => (await d.detect(canvas))[0]?.rawValue;
+    }
+    if (!window.ZXingWASM) await new Promise((resolve, reject) => {
+      const s = document.createElement("script");
+      const fail = () => { clearTimeout(timer); s.remove(); reject(new Error("Нет сети для загрузки сканера")); };
+      const timer = setTimeout(fail, 8000);
+      s.onload = () => { clearTimeout(timer); window.ZXingWASM ? resolve() : fail(); };
+      s.onerror = fail;
+      s.src = ZX + "iife/reader/index.js";
+      document.head.appendChild(s);
+    });
+    await window.ZXingWASM.prepareZXingModule({ overrides: { locateFile: (path, prefix) => (path.endsWith(".wasm") ? ZX + "reader/" + path : prefix + path) }, fireImmediately: true });
+    let turn = 0;
+    return async (canvas) => {
+      const img = canvas.getContext("2d").getImageData(0, 0, canvas.width, canvas.height);
+      const [r] = await window.ZXingWASM.readBarcodes(img, {
+        formats: ["DataMatrix", "EAN13", "EAN8", "UPCA", "UPCE", "Code128", "Code39"],
+        // кадры по очереди обрабатываются двумя способами: так код чаще читается при бликах и тенях
+        binarizer: turn++ % 2 ? "GlobalHistogram" : "LocalAverage",
+        tryHarder: true, tryRotate: true, tryInvert: true, textMode: "Plain", maxNumberOfSymbols: 1
+      });
+      return r?.text;
+    };
+  }
+
+  const fastScanner = (decode) => class {
+    constructor(id) { this.box = $(id); this.isScanning = false; this.canvas = document.createElement("canvas"); }
+    draw(src, x, y, w, h, max) {
+      const k = Math.min(1, max / Math.max(w, h));
+      this.canvas.width = Math.round(w * k); this.canvas.height = Math.round(h * k);
+      this.canvas.getContext("2d", { willReadFrequently: true }).drawImage(src, x, y, w, h, 0, 0, this.canvas.width, this.canvas.height);
+    }
+    async start(cam, cfg, onHit) {
+      this.stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: cfg.videoConstraints || cam });
+      const v = document.createElement("video");
+      v.muted = true; v.playsInline = true; v.srcObject = this.stream;
+      this.box.replaceChildren(v);
+      try { await v.play(); } catch (e) { this.stop(); throw e; }
+      this.isScanning = true;
+      const tick = async () => {
+        if (!this.isScanning) return;
+        const t = Date.now();
+        try {
+          // только видимая в окне часть кадра, в полном разрешении камеры
+          const r = v.getBoundingClientRect(), o = this.box.parentElement.getBoundingClientRect();
+          const x = Math.max(r.left, o.left), y = Math.max(r.top, o.top);
+          const w = Math.min(r.right, o.right) - x, h = Math.min(r.bottom, o.bottom) - y;
+          if (v.videoWidth && w > 0 && h > 0) {
+            const k = v.videoWidth / r.width;
+            this.draw(v, (x - r.left) * k, (y - r.top) * k, w * k, h * k, 1280);
+            const text = await decode(this.canvas);
+            if (text && this.isScanning) onHit(text);
+          }
+        } catch (_) {}
+        if (this.isScanning) this.timer = setTimeout(tick, Math.max(40, 125 - (Date.now() - t)));
+      };
+      tick();
+    }
+    async stop() {
+      this.isScanning = false;
+      clearTimeout(this.timer);
+      this.stream?.getTracks().forEach((t) => t.stop());
+    }
+    clear() { this.box?.replaceChildren(); }
+    async scanFile(file) {
+      const bmp = await createImageBitmap(file);
+      for (const max of [1600, 1600, 900, 900]) {
+        this.draw(bmp, 0, 0, bmp.width, bmp.height, max);
+        const text = await decode(this.canvas);
+        if (text) return text;
+      }
+      throw new Error("Код не найден");
+    }
+  };
+
+  function loadScanner() {
+    scanEnginePromise ||= makeDecoder().then(fastScanner).catch(() => { scanEnginePromise = null; return loadHtml5Qrcode(); });
+    return scanEnginePromise;
+  }
+
   function extractBarcodeFromRaw(raw) {
     const s = String(raw || "").replace(/[\x1d\x1e\s]+/g, "");
     const dm = s.match(/^\]?\w*?01(\d{14})/);
@@ -3139,32 +3231,41 @@ function normalize(parsed) {
     if ($("kScanMsg")) $("kScanMsg").textContent = parsed.isDM ? `Честный ЗНАК → ${clean}` : `Код ${clean}`;
 
     // Плавная шкала загрузки 0–100%
-    let pct = 15;
+    let pct = 15, label = "Поиск в Open Food Facts...";
     setScanProgress(pct, "Поиск продукта...");
     clearInterval(scanProgTimer);
     scanProgTimer = setInterval(() => {
-      if (pct < 86) {
-        pct += Math.max(1.5, (88 - pct) * 0.14);
-        setScanProgress(pct, "Поиск в Open Food Facts...");
-      }
+      pct += pct < 86 ? Math.max(1.5, (88 - pct) * 0.14) : (97 - pct) * 0.03;
+      setScanProgress(pct, label);
     }, 180);
 
-    const ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
-    const timeoutId = ctrl ? setTimeout(() => ctrl.abort(), 12000) : 0;
-
     const mine = barSessionId;
+    const url = `https://world.openfoodfacts.org/api/v2/product/${encodeURIComponent(clean)}.json?fields=product_name,product_name_ru,brands,nutriments`;
     try {
-      const res = await fetch(`https://world.openfoodfacts.org/api/v0/product/${encodeURIComponent(clean)}.json`, ctrl ? { signal: ctrl.signal } : undefined);
-      if (mine !== barSessionId) { clearTimeout(timeoutId); return; }
-      setScanProgress(92, "Обработка данных...");
-      const data = await res.json();
-      if (mine !== barSessionId) { clearTimeout(timeoutId); return; }
-      if (timeoutId) clearTimeout(timeoutId);
+      let data;
+      // медленный ответ или сбой сервера: один автоматический повтор с большим ожиданием
+      for (const [attempt, wait] of [8000, 15000].entries()) {
+        const ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
+        const timeoutId = ctrl ? setTimeout(() => ctrl.abort(), wait) : 0;
+        try {
+          const res = await fetch(url, ctrl ? { signal: ctrl.signal } : undefined);
+          if (res.status === 429 || res.status >= 500) throw new Error("server");
+          data = await res.json();
+          break;
+        } catch (e) {
+          if (attempt || mine !== barSessionId) throw e;
+          label = "Сервер отвечает медленно, повторяю...";
+        } finally {
+          clearTimeout(timeoutId);
+        }
+      }
+      if (mine !== barSessionId) return;
       clearInterval(scanProgTimer); scanProgTimer = 0;
 
       if (!data || data.status !== 1 || !data.product) {
         setScanProgress(100, "Не найден");
-        if ($("kScanMsg")) $("kScanMsg").textContent = `Ошибка 302: продукт ${clean} не найден. Нажмите «Новый скан» или добавьте вручную.`;
+        if ($("kScanMsg")) $("kScanMsg").textContent = `Ошибка 302: продукт ${clean} не найден в базе.`;
+        scanShow(`<button type="button" class="btn mt-s" data-k="scanManual" data-c="${esc(clean)}">Добавить вручную</button>`);
         return;
       }
       const pr = data.product, nu = pr.nutriments || {};
@@ -3183,7 +3284,6 @@ function normalize(parsed) {
         scanShow(`<section class="card mt-s"><strong>${esc(name)}</strong><div class="muted small mt-s">На 100 г: ккал ${kcal} · Б ${p} · Ж ${f} · У ${c}</div><button type="button" class="btn mt-s" data-k="scanAdd">Добавить в приём пищи</button><button type="button" class="btn secondary mt-s" data-k="scanLib">Добавить в библиотеку</button></section>`);
       }
     } catch (err) {
-      if (timeoutId) clearTimeout(timeoutId);
       if (mine !== barSessionId) return;
       clearInterval(scanProgTimer); scanProgTimer = 0;
       setScanProgress(null);
@@ -3201,7 +3301,7 @@ function normalize(parsed) {
     if ($("kScanMsg")) $("kScanMsg").textContent = "";
     let session = barSessionId, tmp = null;
     try {
-      const H5Q = await loadHtml5Qrcode();
+      const H5Q = await loadScanner();
       if (session !== barSessionId) return;
       stopBarcodeCamera();
       session = barSessionId;
@@ -3228,7 +3328,7 @@ function normalize(parsed) {
       return;
     }
     try {
-      const H5Q = await loadHtml5Qrcode();
+      const H5Q = await loadScanner();
       if (mySession !== barSessionId || !$("kQrReader")) return;
       const fmts = window.Html5QrcodeSupportedFormats ? [
         window.Html5QrcodeSupportedFormats.DATA_MATRIX,
@@ -3274,7 +3374,7 @@ function normalize(parsed) {
       };
 
       const attempts = [
-        [{ facingMode: "environment" }, { ...cfgBase, videoConstraints: { facingMode: { ideal: "environment" }, width: { ideal: 1280 }, height: { ideal: 720 } } }],
+        [{ facingMode: "environment" }, { ...cfgBase, videoConstraints: { facingMode: { ideal: "environment" }, width: { ideal: 1920 }, height: { ideal: 1080 } } }],
         [{ facingMode: "environment" }, cfgBase],
         [{ facingMode: "user" }, cfgBase]
       ];
@@ -3552,6 +3652,7 @@ function normalize(parsed) {
       kSave(); render();
       toast("Блюдо удалено", "Отменить", () => { (kb.data.days[day] ||= []).splice(Number(v), 0, gone); kSave(); render(); });
     } else if (a === "new") kFoodForm("", "back");
+    else if (a === "scanManual") kFoodForm("", "back", el.dataset.c);
     else if (a === "water") { kb.data.water[kb.day] = Math.max(0, (kb.data.water[kb.day] || 0) + Number(v)); kSave(); render(); }
     else if (a === "waterAdd" || a === "waterSub") { const minus = a === "waterSub"; kModal(`<div class="h2">Вода</div>${kField("kWater", "Количество, мл", "", "numeric")}<button type="button" class="btn k-save" data-k="waterPut" data-v="${minus ? -1 : 1}">${minus ? "Убрать" : "Добавить"}</button>`, "close"); }
     else if (a === "waterPut") {
@@ -3620,6 +3721,7 @@ function normalize(parsed) {
       kb.data.hidden = (kb.data.hidden || []).filter((n) => n !== name);
       kb.data.foods[name] = [...[0, 1, 2, 3].map((i) => Math.max(0, parseNum($("k" + i).value) || 0)), 0];
       if (kb.editing && kb.editing !== name) delete kb.data.foods[kb.editing];
+      if (kb.newCode) { kb.data.codes[name] = kb.newCode; kb.newCode = ""; }
       kSave();
       if (ui.tab === "foods") { kClose(); render(); } else kAmount(name);
     } else if (a === "saveGoal") {
@@ -3721,7 +3823,8 @@ function normalize(parsed) {
     // клик по label гасим: до кнопки доходит один клик — от самого тумблера
     window.addEventListener("click", (e) => { if (e.target.classList?.contains("hx")) e.stopPropagation(); }, true);
     for (const t of ["input", "change"]) window.addEventListener(t, (e) => { if (e.target.closest?.(".hx")) e.stopPropagation(); }, true);
-    new MutationObserver(arm).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["class"] });
+    let armFrame = 0; // не чаще одного обхода за кадр
+    new MutationObserver(() => { armFrame ||= requestAnimationFrame(() => { armFrame = 0; arm(); }); }).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["class"] });
     arm();
   } else document.addEventListener("click", (e) => { if (hapOn() && e.target.closest?.(HAP)) try { navigator.vibrate?.(10); } catch (_) {} }, true);
 
