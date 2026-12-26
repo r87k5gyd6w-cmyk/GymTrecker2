@@ -228,7 +228,7 @@ function normalize(parsed) {
     // с v17.9 по умолчанию «Системная»: прежнее значение по умолчанию переносим один раз
     if (p.settings && !p.settings.themeV && p.settings.theme === "ios") out.settings.theme = "system";
     out.settings.themeV = 2;
-    delete out.settings.haptics;
+    
     delete out.settings.timer;
     out.libVersion = 4;
     out.lastExport = Number(p.lastExport) || 0;
@@ -1250,11 +1250,13 @@ function normalize(parsed) {
         const c = el.children[Math.max(0, Math.min(el.children.length - 1, Math.round(el.scrollTop / WH)))];
         el.querySelector(".sel")?.classList.remove("sel");
         c.classList.add("sel");
+        if (ui.one[k] !== Number(c.dataset.v) && el.gtReady) buzz();
         ui.one[k] = Number(c.dataset.v);
       };
       el.gtMark = mark;
       wheelSet(el, ui.one[k]);
       mark();
+      el.gtReady = true;
       let scrolledAt = 0; // касание, которое останавливает прокрутку, подход не записывает
       el.addEventListener("scroll", () => { scrolledAt = Date.now(); mark(); }, { passive: true });
       el.addEventListener("click", (e) => {
@@ -2339,7 +2341,7 @@ function normalize(parsed) {
       <section class="card">
         <button class="collapse-header${o}" type="button" data-action="collapse" data-set="1"><span class="set-title">Настройки</span><span class="chevron">${chev("right")}</span></button>
         <div class="collapse-wrap${o}"><div class="collapse-inner">
-        ${[["animations", "Анимации"], ["liquidGlass", "Режим Liquid Glass"], ["kbju", "Раздел КБЖУ"], ["water", "Учёт воды"]].map(([k, t]) => { const row = `<label class="setting">${t}<input type="checkbox" switch data-setting="${k}" ${state.settings[k] !== false ? "checked" : ""} /></label>`; return k === "water" ? `<div class="acc water-row${state.settings.kbju === false ? " closed" : ""}"><div>${row}</div></div>` : row; }).join("")}
+        ${[["animations", "Анимации"], ["haptics", "Вибрация"], ["liquidGlass", "Режим Liquid Glass"], ["kbju", "Раздел КБЖУ"], ["water", "Учёт воды"]].map(([k, t]) => { const row = `<label class="setting">${t}<input type="checkbox" switch data-setting="${k}" ${state.settings[k] !== false ? "checked" : ""} /></label>`; return k === "water" ? `<div class="acc water-row${state.settings.kbju === false ? " closed" : ""}"><div>${row}</div></div>` : row; }).join("")}
         <label class="field-label" for="stTheme">Тема оформления</label>
         <select id="stTheme" data-setting="theme">${[["graphite", "Полуночный графит"], ["dark", "Тёмный изумруд"], ["ios", "Тёмная"], ["light", "Светлая"], ["system", "Системная"]].map(([k, v]) => `<option value="${k}" ${state.settings.theme === k ? "selected" : ""}>${v}</option>`).join("")}</select>
         </div></div>
@@ -3118,7 +3120,7 @@ function normalize(parsed) {
       return;
     }
     stopBarcodeCamera();
-    try { if (navigator.vibrate) navigator.vibrate(55); } catch (_) {}
+    try { if (navigator.vibrate && state.settings.haptics !== false) navigator.vibrate(55); } catch (_) {}
     if ($("kBarCode")) $("kBarCode").value = clean;
     scanHide();
     if ($("kScanMsg")) $("kScanMsg").textContent = parsed.isDM ? `Честный ЗНАК → ${clean}` : `Код ${clean}`;
@@ -3667,9 +3669,24 @@ function normalize(parsed) {
 
   /* Тактильный отклик. iPhone: вибрирует только настоящее касание системного тумблера,
      поэтому поверх кнопки кладётся невидимый switch. Android: navigator.vibrate. */
+  const IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+  const hapOn = () => state.settings.haptics !== false;
+  let ghost = null;
+  // отклик без касания кнопки (свайп, барабан): на iPhone срабатывает только до iOS 26.4
+  function buzz() {
+    if (!hapOn()) return;
+    if (!IOS) { try { navigator.vibrate?.(10); } catch (_) {} return; }
+    if (!ghost) {
+      ghost = document.createElement("label");
+      ghost.style.display = "none";
+      ghost.innerHTML = '<input type="checkbox" switch>';
+      document.body.appendChild(ghost);
+    }
+    ghost.click();
+  }
   const HAP = '#nav button[data-tab], .oh-sw, .oh-nav, .oh-wheel > .sel, .k-plus, .k-chip, .seg button, #modal button, [data-ok], [data-back], ' + ["one-step", "one-undo", "repeat", "repeat-prev", "add-set", "add-draft", "del-set", "start", "pause", "finish", "collapse", "ses-open", "ses-day", "cal-day"].map((a) => `[data-action="${a}"]`).join();
-  if (/iP(hone|ad|od)/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1)) {
-    const arm = () => document.querySelectorAll(HAP).forEach((el) => {
+  if (IOS) {
+    const arm = () => !hapOn() ? document.querySelectorAll(".hx").forEach((x) => x.remove()) : document.querySelectorAll(HAP).forEach((el) => {
       if (el.querySelector(":scope > .hx")) return;
       if (getComputedStyle(el).position === "static") el.style.position = "relative";
       el.insertAdjacentHTML("beforeend", '<label class="hx" aria-hidden="true"><input type="checkbox" switch tabindex="-1"></label>');
@@ -3679,7 +3696,7 @@ function normalize(parsed) {
     for (const t of ["input", "change"]) window.addEventListener(t, (e) => { if (e.target.closest?.(".hx")) e.stopPropagation(); }, true);
     new MutationObserver(arm).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["class"] });
     arm();
-  } else document.addEventListener("click", (e) => { if (e.target.closest?.(HAP)) try { navigator.vibrate?.(10); } catch (_) {} }, true);
+  } else document.addEventListener("click", (e) => { if (hapOn() && e.target.closest?.(HAP)) try { navigator.vibrate?.(10); } catch (_) {} }, true);
 
   /* ------------------------------ События ------------------------------ */
 
@@ -4319,8 +4336,8 @@ function normalize(parsed) {
     oneSwipe = null;
     if (!g || !ui.oneHand) return;
     const dx = e.changedTouches[0].clientX - g.x, dy = e.changedTouches[0].clientY - g.y;
-    if (g.head) { if (Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(dy) * 1.5) oneGo(dx < 0 ? 1 : -1); return; }
-    if (dx > 60 && dx > Math.abs(dy) * 1.8) toggleOne();
+    if (g.head) { if (Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(dy) * 1.5) { buzz(); oneGo(dx < 0 ? 1 : -1); } return; }
+    if (dx > 60 && dx > Math.abs(dy) * 1.8) { buzz(); toggleOne(); }
   }, { passive: true });
 
   // выход из сканера свайпом: вправо — назад, вниз — закрыть
@@ -4369,9 +4386,9 @@ function normalize(parsed) {
     const fast = Math.abs(dx) > 30 && Math.abs(dx) / Math.max(1, e.timeStamp - g.t) > 0.4;
     if ((Math.abs(dx) < 60 && !fast) || Math.abs(dx) < Math.abs(dy) * 1.8) return;
     const TABS = tabsNow();
-    if (!TABS.includes(ui.tab)) { if (dx > 0) setTab(parentTab()); return; }
+    if (!TABS.includes(ui.tab)) { if (dx > 0) { buzz(); setTab(parentTab()); } return; }
     const next = TABS[TABS.indexOf(ui.tab) + (dx < 0 ? 1 : -1)];
-    if (next) setTab(next);
+    if (next) { buzz(); setTab(next); }
   }, { passive: true });
 
   window.addEventListener("hashchange", () => {
