@@ -14,8 +14,8 @@
   // Тот же ключ, что и в первой версии: сохранённые данные не потеряются.
   const STORAGE_KEY = "gymtreker_v1";
   const tabsNow = () => ["home", "progress", state.activeWorkout && "workout", state.settings.kbju !== false && "food", "profile"].filter(Boolean);
-  const TAB_TITLES = { workout: "Тренировка", home: "Главная", programs: "Упражнения", progress: "Аналитика", records: "Рекорды", profile: "Профиль", history: "История тренировок", pick: "Выбор упражнения", food: "КБЖУ", foods: "Продукты", body: "Изменения тела", muscles: "Схема мышц" };
-  const SCREENS = ["home", "programs", "workout", "progress", "profile", "history", "records", "pick", "food", "foods", "body", "muscles"]; // history — отдельный экран, без своей вкладки
+  const TAB_TITLES = { workout: "Тренировка", home: "Главная", programs: "Упражнения", progress: "Аналитика", records: "Рекорды", profile: "Профиль", history: "История тренировок", session: "Тренировка за день", pick: "Выбор упражнения", food: "КБЖУ", foods: "Продукты", body: "Изменения тела", muscles: "Схема мышц" };
+  const SCREENS = ["home", "programs", "workout", "progress", "profile", "history", "session", "records", "pick", "food", "foods", "body", "muscles"]; // history — отдельный экран, без своей вкладки
   const GROUPS = ["Грудь", "Спина", "Ноги", "Плечи", "Бицепс", "Трицепс", "Предплечье", "Пресс"];
 
   const MAX_GOALS = 10;
@@ -707,7 +707,8 @@ function normalize(parsed) {
         ${!creating && !full ? `<button type="button" class="btn" style="margin-top:12px" data-action="goal-new">+ Новая цель</button>` : ""}
         ${full ? `<p class="label small" style="margin:8px 0 0">Достигнут лимит: ${MAX_GOALS} целей.</p>` : ""}
       </div></div>
-    </section>`;
+      </div></div>
+      </section>`;
   }
 
   function defaultGoalForm(type) {
@@ -1223,7 +1224,7 @@ function normalize(parsed) {
     }
     const isBody = typeOf(it) === "bodyweight", isTime = typeOf(it) === "time", hint = dumbbellHint(it);
     const wheel = (k, label, vals) => `<div class="oh-glass oh-col"><div class="label">${label}</div><div class="oh-wheel" data-wheel="${k}" tabindex="0" aria-label="${label}">${wheelRows(k, vals)}</div></div>`;
-    const sets = it.sets.length ? `<div class="oh-line">${esc(it.sets.map((s) => setShort(s, isBody)).join("; "))}</div>` : "";
+    const sets = it.sets.length ? `<div class="oh-done"><div class="oh-line">${it.sets.map((s) => `<span>${esc(setShort(s, isBody))}</span>`).join(", ")}</div><button type="button" class="icon-btn" data-action="one-undo" aria-label="Удалить последний подход">×</button></div>` : "";
     const chip = (k, d) => `<button class="btn secondary" data-action="one-step" data-k="${k}" data-d="${d}" aria-label="${k === "r" ? (isTime ? "Секунды" : "Повторы") : "Вес"} ${d > 0 ? "+" : "−"}${fmtW(Math.abs(d))}">${d > 0 ? "+" : "−"}${fmtW(Math.abs(d))}</button>`;
     const list = state.activeWorkout.items, n = list.indexOf(it), prev = lastSession(it.exId), rep = lastSet(it), i = n;
     const nav = (d, dir, label) => `<button class="oh-nav" data-action="one-nav" data-d="${d}" aria-label="${label}" ${list[n + d] ? "" : "disabled"}>${chev(dir)}</button>`;
@@ -1258,7 +1259,7 @@ function normalize(parsed) {
       el.addEventListener("scroll", () => { scrolledAt = Date.now(); mark(); }, { passive: true });
       el.addEventListener("click", (e) => {
         const r = el.getBoundingClientRect();
-        if (Math.abs(e.clientY - (r.top + r.height / 2)) <= WH / 2 && Date.now() - scrolledAt > 250) oneSave();
+        if ((e.target.closest(".sel") || Math.abs(e.clientY - (r.top + r.height / 2)) <= WH / 2) && Date.now() - scrolledAt > 250) oneSave();
       });
       el.addEventListener("keydown", (e) => { if (e.key === "Enter") oneSave(); });
     });
@@ -1858,30 +1859,14 @@ function normalize(parsed) {
     const hist = sortedHistory().filter((h) => !ui.histDate || h.date === ui.histDate);
     const histHtml = hist.length
       ? hist.map((h) => {
-          const open = ui.openHist === h.id;
-          const detail = open && ui.draft?.id === h.id
-            ? editForm(ui.draft)
-            : open
-            ? `<div class="hist-detail">
-                ${(h.items || []).length
-                  ? h.items.map((it) => `<div class="hist-ex">
-                      <strong>${esc(it.name)}</strong>
-                      <div class="hist-sets">${it.sets.map((s) => setShort(s, typeOf(it) === "bodyweight")).join(" · ")}</div>
-                    </div>`).join("")
-                  : `<p class="empty">Подробностей нет — запись создана в старой версии.</p>`}
-                <button class="btn secondary mt-s" data-action="hist-edit" data-id="${esc(h.id)}">Изменить</button>
-                <button class="btn secondary mt-s" data-action="del-hist" data-id="${esc(h.id)}">Удалить тренировку</button>
-              </div>`
-            : "";
           return `<div class="ex-item" style="display:block">
-            <div class="row-between" style="align-items:center;cursor:pointer" data-action="toggle-hist" data-id="${esc(h.id)}">
+            <div class="row-between" style="align-items:center;cursor:pointer" data-action="ses-open" data-id="${esc(h.id)}">
               <div><strong>${dateLabel(h.date)}, ${esc(h.title)}</strong>
                 <div>${h.durationMin ? `${h.durationMin} мин` : "не указано"}</div>
                 <div class="label" style="margin:2px 0 0">упражнений: ${(h.items || []).length}, подходов: ${h.setsCount}</div></div>
               <div class="trend-up" style="font-weight:700;white-space:nowrap">${h.tonnage ? fmt(h.tonnage) + " кг" : (h.items || []).reduce((a, it) => a + it.sets.reduce((b, x) => b + (x.sec || 0), 0), 0) + " с"}</div>
             </div>
-            ${detail}
-          </div>`;
+            </div>`;
         }).join("")
       : `<p class="empty">${ui.histDate ? "За эту дату тренировок нет" : "Записей пока нет"}</p>`;
 
@@ -1890,7 +1875,29 @@ function normalize(parsed) {
       <section class="card">${histHtml}</section>`;
   }
 
-  /* ----------------------- Экран: Схема мышц (восстановление) ----------------------- */
+  /* Сводка тренировки: устроена как КБЖУ (лента дней, главная карточка, плитки, блоки) */
+  function renderSession() {
+    const all = sortedHistory();
+    const day = ui.draft?.date || ui.sesDay || all[0]?.date || todayISO();
+    const [y, m] = day.split("-").map(Number), marked = new Set(all.map((h) => h.date));
+    const strip = Array.from({ length: new Date(y, m, 0).getDate() }, (_, i) => {
+      const iso = `${day.slice(0, 7)}-${String(i + 1).padStart(2, "0")}`;
+      const look = iso === day ? "background:var(--up);color:var(--bg)" : marked.has(iso) ? "box-shadow:inset 0 0 0 2px var(--up)" : "";
+      return `<button type="button" data-action="ses-day" data-date="${iso}"><span class="muted k-wd">${new Date(y, m - 1, i + 1).toLocaleDateString("ru-RU", { weekday: "short" })}</span><i class="dn" style="${look}">${i + 1}</i></button>`;
+    }).join("");
+    const body = all.filter((h) => h.date === day).map((h) => {
+      const items = h.items || [], sec = items.reduce((a, it) => a + it.sets.reduce((t, x) => t + (x.sec || 0), 0), 0);
+      const tiles = [[h.durationMin || "—", "Минуты"], [items.length, "Упражнения"], [h.setsCount, "Подходы"]].map(([v, n]) => `<section class="card"><div class="value" style="color:var(--up)">${v}</div><div class="muted small">${n}</div></section>`).join("");
+      const head = `<section class="card"><div class="value">${h.tonnage ? fmt(h.tonnage) + " кг" : sec + " с"}</div><div class="muted small">${esc(h.title)}, ${dateLabel(h.date)}</div></section><div class="k-tiles">${tiles}</div>`;
+      if (ui.draft?.id === h.id) return head + `<section class="card">${editForm(ui.draft)}</section>`;
+      return head + (items.map((it) => `<section class="card"><strong>${esc(it.name)}</strong><div class="hist-sets">${esc(it.sets.map((s) => setShort(s, typeOf(it) === "bodyweight")).join(", "))}</div></section>`).join("") || `<section class="card"><p class="empty">Подробностей нет — запись создана в старой версии.</p></section>`)
+        + `<button class="btn secondary mt-s" data-action="hist-edit" data-id="${esc(h.id)}">Изменить</button><button class="btn secondary mt-s" data-action="del-hist" data-id="${esc(h.id)}">Удалить тренировку</button>`;
+    }).join("");
+    return `<button class="btn secondary sm" data-action="ses-back" style="margin-bottom:12px">${chev("left")} Назад</button>
+      <div class="k-days" id="sesDays">${strip}</div>${body || `<section class="card"><p class="empty">В этот день тренировки не было</p></section>`}`;
+  }
+
+/* ----------------------- Экран: Схема мышц (восстановление) ----------------------- */
 
   /* Ориентировочный срок полного восстановления (дни) при 5–9 подходах */
   /* v16: подразделы мышц и доли нагрузки (1 — основная, 0.5 и 0.25 — вторичные) */
@@ -2338,7 +2345,8 @@ function normalize(parsed) {
         </div></div>
       </section>
       <section class="card">
-        <div class="label">Данные</div>
+        <button class="collapse-header${ui.dataOpen ? " open" : ""}" type="button" data-action="collapse" data-data="1"><span class="set-title">Данные</span><span class="chevron">${chev("right")}</span></button>
+        <div class="collapse-wrap${ui.dataOpen ? " open" : ""}"><div class="collapse-inner">
         <button class="btn secondary" data-action="export">Экспорт в JSON</button>
         <button class="btn secondary mt-s" data-action="import">Импорт из JSON</button>
         <input type="file" id="importFile" accept="application/json,.json" hidden />
@@ -2880,8 +2888,7 @@ function normalize(parsed) {
   const kLibRows = () => kLibList().map(([n, v]) => kb.editFood === n
     ? `<div class="ex-item" style="display:block">${kInputs("kE", { name: n, v })}<div class="row-2" style="gap:8px"><button type="button" class="btn" data-k="libSave" data-id="${esc(n)}">Сохранить</button><button type="button" class="btn secondary" data-k="libCancel">Отмена</button></div><button type="button" class="btn danger mt-s" data-k="libDel" data-v="${esc(n)}">Удалить блюдо</button></div>`
     : `<div class="ex-item"><details style="flex:1;min-width:0"><summary style="cursor:pointer;display:flex;justify-content:space-between;gap:8px;min-height:44px;align-items:center"><strong>${esc(n)}</strong><span class="chevron">${chev("right")}</span></summary>
-        ${kb.data.recipes[n] ? `<div class="muted small">Рецепт: ${esc(kb.data.recipes[n].items.map((x) => `${x.name} ${x.g} г`).join(", "))}</div>` : ""}
-        <div class="mt-s ex-meta"><span class="pill pill-sm">${kCat(n)}</span> <span class="pill pill-sm">ккал ${v[0]}</span> <span class="pill pill-sm">Б ${v[1]}</span> <span class="pill pill-sm">Ж ${v[2]}</span> <span class="pill pill-sm">У ${v[3]}</span> <button type="button" class="btn secondary sm" data-k="libEdit" data-v="${esc(n)}" data-id="${esc(n)}">Изм.</button></div></details></div>`).join("") || `<p class="empty">Ничего не найдено</p>`;
+        <div class="mt-s ex-meta"><span class="pill pill-sm">${kCat(n)}</span></div><div class="mt-s ex-meta"><span class="pill pill-sm">ккал ${v[0]}</span> <span class="pill pill-sm">Б ${v[1]}</span> <span class="pill pill-sm">Ж ${v[2]}</span> <span class="pill pill-sm">У ${v[3]}</span> <button type="button" class="btn secondary sm" data-k="libEdit" data-v="${esc(n)}" data-id="${esc(n)}">Изм.</button></div>${kb.data.recipes[n] ? `<div class="muted small">Рецепт: ${esc(kb.data.recipes[n].items.map((x) => `${x.name} ${x.g} г`).join(", "))}</div>` : ""}</details></div>`).join("") || `<p class="empty">Ничего не найдено</p>`;
   const kMealRows = () => kb.data.meals.map((m, i) => `<div class="ex-item"><details style="flex:1;min-width:0"><summary style="cursor:pointer;display:flex;justify-content:space-between;gap:8px;min-height:44px;align-items:center"><strong>${esc(m.name)}</strong><span class="chevron">${chev("right")}</span></summary>
       <div class="muted small">${esc(m.items.map((x) => x.quick ? x.name : `${x.name} ${x.g} г`).join(", "))}</div>
       <div class="mt-s ex-meta"><span class="pill pill-sm">ккал ${Math.round(kSum(m.items, 0))}</span> ${["Б", "Ж", "У"].map((l, n) => `<span class="pill pill-sm">${l} ${Math.round(kSum(m.items, n + 1))}</span>`).join(" ")} <button type="button" class="btn secondary sm" data-k="mealEdit" data-v="${i}" data-id="meal${i}">Изм.</button></div></details></div>`).join("") || `<p class="empty">Пока пусто. Создайте приём здесь или сохраните из дневника.</p>`;
@@ -3622,6 +3629,7 @@ function normalize(parsed) {
     else if (ui.tab === "muscles") view.innerHTML = renderMuscles();
     else if (ui.tab === "body") view.innerHTML = renderBodyLog();
     else if (ui.tab === "history") view.innerHTML = renderHistory();
+    else if (ui.tab === "session") { view.innerHTML = renderSession(); const d = $("sesDays"), c = d.querySelector('[style*="background"]'); if (c) d.scrollLeft = c.parentElement.offsetLeft - d.clientWidth / 2 + 22; }
     else if (ui.tab === "pick") view.innerHTML = renderPick();
     else if (ui.tab === "profile") view.innerHTML = renderProfile();
     else if (ui.tab === "food") { const x = $("kDays")?.scrollLeft; view.innerHTML = renderFood(); const d = $("kDays"); d.scrollLeft = x ?? (d.querySelector(`[data-v="${kb.day}"]`)?.offsetLeft ?? d.clientWidth / 2) - d.clientWidth / 2; }
@@ -3636,7 +3644,7 @@ function normalize(parsed) {
   }
 
   function setTab(tab) {
-    if (tab !== "profile") ui.setOpen = false;
+    if (tab !== "profile") ui.setOpen = ui.dataOpen = false;
     if (!SCREENS.includes(tab)) return;
     stopBarcodeCamera();
     resetFilters();
@@ -3656,6 +3664,22 @@ function normalize(parsed) {
     for (const id of ["workoutTimer", "homeWorkoutTimer"]) if ($(id)) $(id).textContent = clock(elapsedSec(aw));
   }
   setInterval(tickTimers, 1000);
+
+  /* Тактильный отклик. iPhone: вибрирует только настоящее касание системного тумблера,
+     поэтому поверх кнопки кладётся невидимый switch. Android: navigator.vibrate. */
+  const HAP = '#nav button[data-tab], .oh-sw, .oh-nav, .oh-wheel > .sel, .k-plus, .k-chip, .seg button, #modal button, [data-ok], [data-back], ' + ["one-step", "one-undo", "repeat", "repeat-prev", "add-set", "add-draft", "del-set", "start", "pause", "finish", "collapse", "ses-open", "ses-day", "cal-day"].map((a) => `[data-action="${a}"]`).join();
+  if (/iP(hone|ad|od)/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1)) {
+    const arm = () => document.querySelectorAll(HAP).forEach((el) => {
+      if (el.querySelector(":scope > .hx")) return;
+      if (getComputedStyle(el).position === "static") el.style.position = "relative";
+      el.insertAdjacentHTML("beforeend", '<label class="hx" aria-hidden="true"><input type="checkbox" switch tabindex="-1"></label>');
+    });
+    // клик по label гасим: до кнопки доходит один клик — от самого тумблера
+    window.addEventListener("click", (e) => { if (e.target.classList?.contains("hx")) e.stopPropagation(); }, true);
+    for (const t of ["input", "change"]) window.addEventListener(t, (e) => { if (e.target.closest?.(".hx")) e.stopPropagation(); }, true);
+    new MutationObserver(arm).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["class"] });
+    arm();
+  } else document.addEventListener("click", (e) => { if (e.target.closest?.(HAP)) try { navigator.vibrate?.(10); } catch (_) {} }, true);
 
   /* ------------------------------ События ------------------------------ */
 
@@ -3732,6 +3756,7 @@ function normalize(parsed) {
         el.classList.toggle("open", open);
         if (el.closest("[data-picker]") && !state.activeWorkout) ui.progOpen = open;
         if (el.dataset.set) ui.setOpen = open;
+        if (el.dataset.data) ui.dataOpen = open;
         if (el.dataset.progs) { try { localStorage.setItem("gymtrack-programs-open", open ? "1" : "0"); } catch (_) {} }
         if (el.dataset.goals) { ui.goalsOpen = open; }
         if (el.dataset.tips) ui.tipsOpen = open;
@@ -3954,13 +3979,9 @@ function normalize(parsed) {
         render();
         break;
       }
-      case "toggle-hist":
-        // клики по кнопке внутри раскрытой записи не должны сворачивать её
-        if (e.target.closest("button")) break;
-        ui.draft = null;
-        ui.openHist = ui.openHist === id ? null : id;
-        render();
-        break;
+      case "ses-open": ui.sesDay = state.history.find((h) => h.id === id)?.date; ui.draft = null; ui.back.session = "history"; setTab("session"); break;
+      case "ses-day": ui.sesDay = el.dataset.date; ui.draft = null; render(); break;
+      case "ses-back": setTab("history"); break;
       case "del-hist": {
         const idx = state.history.findIndex((h) => h.id === id);
         if (idx < 0) return;
