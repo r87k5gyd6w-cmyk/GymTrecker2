@@ -2208,10 +2208,13 @@ function normalize(parsed) {
         <strong style="font-size:18px">${esc(m.name)}</strong>
         <span class="small" style="color:${loadMode() ? "var(--up)" : m.color === "#6f9975" ? "var(--ok,#6f9975)" : m.color};font-weight:700">${loadMode() ? `${Math.round(loadShare(data, selName) * 100)}% от максимума` : esc(m.status)}</span>
       </div>
-      <div class="muted small mt-s">${m.lastDate ? `Прошлая нагрузка: ${dateLabel(m.lastDate)} (${m.days === 0 ? "сегодня" : `${m.days} дн. назад`})` : "В истории пока нет тренировок на эту группу"}</div>
-      <div class="muted small">${m.lastDate ? `Подходов: ${fmt(m.sets)} · отдых ≈ ${fmt(Math.round(m.full * 2) / 2)} дн.` : "&nbsp;"}</div>
-      <div class="muted small">Тоннаж за месяц: <strong>${fmt(Math.round(m.tonnage))} кг</strong></div>
-      ${Object.entries(SUBS).filter(([, x]) => x.g === selName).map(([k, x]) => `<div class="row-between small"><span class="muted"><span style="color:${subLook(data, selName, k).color}">●</span> ${x.n}</span><span>${fmt(m.subs?.[k]?.sets || 0)} подх. · ${fmt(Math.round(m.subs?.[k]?.tonnage || 0))} кг</span></div>`).join("")}${'<div class="small" style="visibility:hidden">&nbsp;</div>'.repeat(5 - Object.values(SUBS).filter((x) => x.g === selName).length)}
+      ${(loadMode()
+        ? [`Тоннаж за месяц: <strong>${fmt(Math.round(m.tonnage))} кг</strong>`, "Подходы и тоннаж по отделам за месяц:", "&nbsp;"]
+        : [m.lastDate ? `Прошлая нагрузка: ${dateLabel(m.lastDate)} (${m.days === 0 ? "сегодня" : `${m.days} дн. назад`})` : "В истории пока нет тренировок на эту группу",
+          m.lastDate ? `Подходов в тот раз: ${fmt(m.sets)} · отдых ≈ ${fmt(Math.round(m.full * 2) / 2)} дн.` : "&nbsp;",
+          "Восстановление по отделам:"]
+      ).map((t, n) => `<div class="muted small${n ? "" : " mt-s"}">${t}</div>`).join("")}
+      ${Object.entries(SUBS).filter(([, x]) => x.g === selName).map(([k, x]) => `<div class="row-between small"><span class="muted"><span style="color:${loadMode() ? "var(--up)" : subLook(data, selName, k).color}">●</span> ${x.n}</span><span>${loadMode() ? `${fmt(m.subs?.[k]?.sets || 0)} подх. · ${fmt(Math.round(m.subs?.[k]?.tonnage || 0))} кг` : m.subs?.[k]?.days === undefined ? "не нагружалась" : `${subLook(data, selName, k).pct}%`}</span></div>`).join("")}${'<div class="small" style="visibility:hidden">&nbsp;</div>'.repeat(5 - Object.values(SUBS).filter((x) => x.g === selName).length)}
       <div class="progress-bar"><span style="width:${loadMode() ? Math.round(loadShare(data, selName) * 100) : m.pct}%;background:${loadMode() ? "var(--up)" : m.color === "#6f9975" ? "var(--ok,#6f9975)" : m.color}"></span></div>
     </div>`;
   }
@@ -2240,9 +2243,9 @@ function normalize(parsed) {
     front: { "Грудь": ["cm", { cu: "0,0 135,0 135,170 0,170" }], "Плечи": ["df", { ds: "0,0 58,0 58,140 43,210 0,210" }],
       "Бицепс": ["bi", { br: "0,180 41,180 36,270 0,270" }], "Предплечье": ["ff", { fe: "0,240 31,240 22,370 0,370" }],
       "Ноги": ["q", { ad: "92,320 136,320 136,445 112,445", ca: "0,520 136,520 136,665 0,665" }] },
-    back: { "Спина": ["lat", { tu: "70,90 200,90 200,137 70,137", mb: "75,137 195,137 190,200 135,262 80,200", lb: "105,262 165,262 165,345 105,345" }],
+    back: { "Спина": ["lat", { tu: "70,90 200,90 200,137 70,137", mb: "75,137 195,137 190,200 135,262 80,200", lb: "135,262 150,245 156,272 162,300 167,325 166,400 104,400 103,325 108,300 114,272 120,245" }],
       "Плечи": ["dr", { ds: "0,0 48,0 40,210 0,210" }], "Трицепс": ["ts", { tl: "49,170 80,170 80,285 34,285" }],
-      "Предплечье": ["fe", { ff: "37,260 70,260 70,370 30,370" }], "Ноги": ["h", { gl: "0,300 135,300 135,405 0,405", ca: "0,510 135,510 135,670 0,670" }] }
+      "Предплечье": ["fe", { ff: "37,260 70,260 70,370 30,370" }], "Ноги": ["h", { gl: "0,300 135,300 135,405 0,405", ca: "0,530 69.6,530 75,523 79.2,518.5 83,517 86,520 90.2,525.5 94,520.5 97.1,517 101,518 104.5,524 108,531 111,537 135,537 135,670 0,670" }] }
   };
   const FIXED = { front: ["tu", "tu", null, null, null, null, "ab", "ob", "ob"] };
   function subParts(side, group, i, d) {
