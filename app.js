@@ -1222,7 +1222,7 @@ function normalize(parsed) {
     const rows = it.draftSets.map((d, k) => `<div class="set-row-edit" data-key="draft-${rowKey(d)}"><span class="set-n">${it.sets.length + k + 1}</span>
       <input type="text" inputmode="decimal" placeholder="${isBody || isTime ? "+ кг" : "кг"}" value="${esc(d.w)}" data-draft="w" data-i="${i}" data-k="${k}" aria-label="Вес, кг" />
       <input type="text" inputmode="numeric" placeholder="${isTime ? "сек" : "повт."}" value="${esc(d.r)}" data-draft="r" data-i="${i}" data-k="${k}" aria-label="${isTime ? "Секунды" : "Повторы"}" />
-      <button class="icon-btn" data-action="del-draft" data-i="${i}" data-k="${k}" aria-label="Очистить строку">×</button></div>`).join("");
+      <button class="icon-btn" data-action="del-draft" data-i="${i}" data-k="${k}" aria-label="Очистить или убрать строку">×</button></div>`).join("");
     const best = itemBestE1RM(it);
     const setsHtml = it.sets
       .map((s, j) => {
@@ -1251,7 +1251,6 @@ function normalize(parsed) {
       <div class="mt-s">${rows}</div>
       <div class="set-actions mt-s">
         <button class="btn secondary sm" data-action="add-draft" data-i="${i}">+ Подход</button>
-        ${it.draftSets.some((d) => !d.w && !d.r) && it.sets.length + it.draftSets.length > 1 ? `<button class="btn secondary sm" data-action="drop-draft" data-i="${i}">− Подход</button>` : ""}
         ${lastSet(it) ? `<button class="btn secondary sm" data-action="repeat" data-i="${i}">Повторить ${esc(setShort(lastSet(it), isBody))}</button>` : ""}
       </div>
     </section>`;
@@ -3942,17 +3941,15 @@ function normalize(parsed) {
       case "add-draft": state.activeWorkout.items[i].draftSets.push({ w: "", r: "" }); saveState(); render(); break;
       case "del-draft": {
         const row = state.activeWorkout.items[i].draftSets[Number(el.dataset.k)];
-        if (!row.w && !row.r) break;
+        if (!row.w && !row.r) { // пустую строку крестик убирает совсем
+          const it = state.activeWorkout.items[i];
+          if (it.sets.length + it.draftSets.length > 1) { it.draftSets.splice(Number(el.dataset.k), 1); saveState(); render(); }
+          break;
+        }
         const old = { ...row };
         row.w = ""; row.r = "";
         saveState(); render();
         toast("Строка очищена", "Отменить", () => Object.assign(row, old));
-        break;
-      }
-      case "drop-draft": {
-        const rows = state.activeWorkout.items[i].draftSets;
-        const k = rows.map((d) => !d.w && !d.r).lastIndexOf(true);
-        if (k >= 0) { rows.splice(k, 1); saveState(); render(); }
         break;
       }
       case "pause": {
