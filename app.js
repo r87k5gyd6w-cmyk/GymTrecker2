@@ -307,11 +307,11 @@ function normalize(parsed) {
     const box = JSON.parse(raw);
     let data = box;
     if (box && box.schema !== undefined) {
-      if (box.schema > SCHEMA) throw new Error("данные от более новой версии");
-      if (checksum(JSON.stringify(box.data)) !== box.sum) throw new Error("не сошлась контрольная сумма");
+      if (box.schema > SCHEMA) throw Object.assign(new Error("данные от более новой версии"), { gt: 102 });
+      if (checksum(JSON.stringify(box.data)) !== box.sum) throw Object.assign(new Error("не сошлась контрольная сумма"), { gt: 103 });
       data = box.data;
     }
-    if (!data || typeof data !== "object" || !Array.isArray(data.history)) throw new Error("нарушена структура");
+    if (!data || typeof data !== "object" || !Array.isArray(data.history)) throw Object.assign(new Error("нарушена структура"), { gt: 104 });
     return data;
   }
 
@@ -324,7 +324,7 @@ function normalize(parsed) {
     try {
       raw = localStorage.getItem(STORAGE_KEY);
       if (!raw) {
-        if (readCheckpoint()) throw new Error("основная запись пропала");
+        if (readCheckpoint()) throw Object.assign(new Error("основная запись пропала"), { gt: 105 });
         return;
       }
       state = normalize(unpack(raw));
@@ -332,7 +332,7 @@ function normalize(parsed) {
     } catch (e) {
       locked = true;
       try { if (raw) localStorage.setItem(BROKEN_KEY, raw); } catch (_) { /* оригинал остаётся на месте */ }
-      $("errorBanner").innerHTML = `<div class="error-box">Данные повреждены: ${esc(e.message)}. Пока вы не выберете действие, изменения не сохраняются.
+      $("errorBanner").innerHTML = `<div class="error-box">Ошибка ${e.gt || 101}: данные повреждены, ${esc(e.message)}. Пока вы не выберете действие, изменения не сохраняются.
         ${readCheckpoint() ? `<button class="btn mt-s" data-action="restore">Восстановить из контрольной точки</button>` : ""}
         <button class="btn secondary mt-s" data-action="fresh">Начать с чистого дневника</button></div>`;
     }
@@ -349,7 +349,7 @@ function normalize(parsed) {
       localStorage.setItem(STORAGE_KEY, pack(state));
       return true;
     } catch (e) {
-      showError("Не удалось сохранить данные: " + e.message);
+      showError("Ошибка 110: Не удалось сохранить данные: " + e.message);
       return false;
     }
   }
@@ -359,17 +359,17 @@ function normalize(parsed) {
     try {
       localStorage.setItem(CHECKPOINT_KEY, pack(state));
     } catch (e) {
-      showError("Не удалось создать контрольную точку: " + e.message);
+      showError("Ошибка 111: Не удалось создать контрольную точку: " + e.message);
     }
   }
 
   function restoreCheckpoint() {
     const data = readCheckpoint();
-    if (!data) { flash("Контрольная точка недоступна"); return; }
+    if (!data) { flash("Ошибка 112: Контрольная точка недоступна"); return; }
     state = normalize(data);
     locked = false;
     saveState();
-    try { unpack(localStorage.getItem(STORAGE_KEY)); } catch (e) { showError("Восстановление не прошло проверку: " + e.message); return; }
+    try { unpack(localStorage.getItem(STORAGE_KEY)); } catch (e) { showError("Ошибка 113: Восстановление не прошло проверку: " + e.message); return; }
     $("errorBanner").innerHTML = "";
     render();
     flash("Данные восстановлены");
@@ -393,9 +393,8 @@ function normalize(parsed) {
 
   let toastLabel = "";
   function toast(text, actionLabel, fn, ms) {
-    if (!fn && toastAction) { $("toastText").textContent = `${toastLabel}. ${text}`; return; }
+    if (!fn && toastAction) { $("toastText").textContent = `${toastLabel}. ${text}`; return; } // «Отменить» живёт все 5 секунд
     if (fn) toastLabel = text;
-    if (!fn && toastAction) { $("toastText").textContent = text; return; } // «Отменить» живёт все 5 секунд
     clearTimeout(toastTimer);
     toastAction = fn || null;
     clearInterval(countTimer);
@@ -653,9 +652,10 @@ function normalize(parsed) {
     goalBusy = true;
     const closing = grow(row, row.offsetHeight, to, 1, 0, 420, "forwards");
     closing.finished.then(() => {
-      const before = $("goalsCard").offsetHeight;
+      const before = $("goalsCard")?.offsetHeight;
       change();
       if (row.isConnected) { closing.cancel(); return; } // форма не прошла проверку
+      if (!$("goalsCard")) return; // пока форма закрывалась, открыли другую вкладку
       const next = id === "new" ? null : goalRowEl(id);
       if (next) grow(next, to, next.offsetHeight, 0, 1, 360);
       else {
@@ -2244,7 +2244,7 @@ function normalize(parsed) {
 
   function renderProfile() {
     const lib = (tab, title, text) => `<section class="card tappable" data-action="goto" data-tab="${tab}"><div class="row-between"><div class="h2">${title}</div><span class="muted small">все ${chev("right")}</span></div><div class="muted small">${text}</div></section>`;
-    return profileBody(lib("programs", "Упражнения", `Всего: ${state.exercises.length}`) + (state.settings.kbju === false ? "" : lib("foods", "Продукты", `Всего: ${Object.keys(kFoods()).length}`))) + `<p class="muted small" style="text-align:center">v18.6 | 26.12.26</p>`;
+    return profileBody(lib("programs", "Упражнения", `Всего: ${state.exercises.length}`) + (state.settings.kbju === false ? "" : lib("foods", "Продукты", `Всего: ${Object.keys(kFoods()).length}`))) + `<p class="muted small" style="text-align:center">v18.10 | 26.12.26</p>`;
   }
 
   function profileBody(libs) {
@@ -2262,7 +2262,9 @@ function normalize(parsed) {
         <div class="collapse-wrap${o}"><div class="collapse-inner">
         ${[["animations", "Анимации"], ["liquidGlass", "Режим Liquid Glass"], ["kbju", "Раздел КБЖУ"], ["water", "Учёт воды"]].map(([k, t]) => { const row = `<label class="setting">${t}<input type="checkbox" switch data-setting="${k}" ${state.settings[k] !== false ? "checked" : ""} /></label>`; return k === "water" ? `<div class="acc water-row${state.settings.kbju === false ? " closed" : ""}"><div>${row}</div></div>` : row; }).join("")}
         <label class="field-label" for="stTheme">Тема оформления</label>
-        <select id="stTheme" data-setting="theme">${[["graphite", "Полуночный графит"], ["dark", "Тёмный изумруд"], ["ios", "Тёмная"], ["light", "Светлая"], ["system", "Системная"]].map(([k, v]) => `<option value="${k}" ${state.settings.theme === k ? "selected" : ""}>${v}</option>`).join("")}</select>
+        <select id="stTheme" hidden data-setting="theme">${[["graphite", "Полуночный графит"], ["dark", "Тёмный изумруд"], ["ios", "Тёмная"], ["light", "Светлая"], ["system", "Системная"]].map(([k, v]) => `<option value="${k}" ${state.settings.theme === k ? "selected" : ""}>${v}</option>`).join("")}</select>
+        <button type="button" class="btn secondary th-head" data-theme-open aria-expanded="false">${esc(Object.fromEntries([["graphite", "Полуночный графит"], ["dark", "Тёмный изумруд"], ["ios", "Тёмная"], ["light", "Светлая"], ["system", "Системная"]])[state.settings.theme] || "Системная")} ▾</button>
+        <div class="th-wrap" inert><div>${[["graphite", "Полуночный графит"], ["dark", "Тёмный изумруд"], ["ios", "Тёмная"], ["light", "Светлая"], ["system", "Системная"]].map(([k, v]) => `<button type="button" class="th-opt${state.settings.theme === k ? " on" : ""}" data-theme-pick="${k}">${v}${state.settings.theme === k ? " ✓" : ""}</button>`).join("")}</div></div>
         </div></div>
       </section>
       <section class="card">
@@ -2293,15 +2295,15 @@ function normalize(parsed) {
   }
 
   function importBackup(file) {
-    if (file.size > 10 * 1024 * 1024) { showError("Файл больше 10 МБ"); return; }
+    if (file.size > 10 * 1024 * 1024) { showError("Ошибка 201: Файл больше 10 МБ"); return; }
     const reader = new FileReader();
-    reader.onerror = () => showError("Не удалось прочитать файл");
+    reader.onerror = () => showError("Ошибка 202: Не удалось прочитать файл");
     reader.onload = () => {
       try {
         let parsed = JSON.parse(String(reader.result));
         if (parsed && parsed.schema !== undefined && parsed.data) parsed = parsed.data;
-        if (!parsed || typeof parsed !== "object" || !Array.isArray(parsed.history)) throw new Error("это не резервная копия GymTrack");
-        if (parsed.history.some((h) => !h || !/^\d{4}-\d{2}-\d{2}$/.test(h.date))) throw new Error("в файле есть тренировки с некорректной датой");
+        if (!parsed || typeof parsed !== "object" || !Array.isArray(parsed.history)) throw Object.assign(new Error("это не резервная копия GymTrack"), { gt: 203 });
+        if (parsed.history.some((h) => !h || !/^\d{4}-\d{2}-\d{2}$/.test(h.date))) throw Object.assign(new Error("в файле есть тренировки с некорректной датой"), { gt: 204 });
         ask(`Заменить текущие данные? Тренировок сейчас: ${state.history.length}, в файле: ${parsed.history.length}.`, "Заменить", () => {
           const next = normalize(parsed);
           const prev = locked ? null : state;
@@ -2322,7 +2324,7 @@ function normalize(parsed) {
           else flash("Данные импортированы");
         });
       } catch (e) {
-        showError("Не удалось импортировать файл: " + e.message);
+        showError(`Ошибка ${e.gt || 205}: не удалось импортировать файл, ${e.message}`);
       }
     };
     reader.readAsText(file);
@@ -2689,7 +2691,7 @@ function normalize(parsed) {
     catch (_) { try { if (raw) localStorage.setItem(K_KEY + "_broken", raw); } catch (__) {} return kEmpty(); }
   };
   const kb = { data: kLoad(), day: "", open: "", meal: "", food: "" };
-  const kSave = () => { try { kb.data = kClean(kb.data); localStorage.setItem(K_KEY, JSON.stringify(kb.data)); } catch (_) { showError("Не удалось сохранить дневник питания"); } };
+  const kSave = () => { try { kb.data = kClean(kb.data); localStorage.setItem(K_KEY, JSON.stringify(kb.data)); } catch (_) { showError("Ошибка 114: Не удалось сохранить дневник питания"); } };
   const kFoods = () => Object.fromEntries(Object.entries({ ...K_BASE, ...kb.data.foods }).filter(([n]) => !kb.data.hidden.includes(n)));
   const kSum = (a, i) => a.reduce((s, x) => s + x.v[i] * x.g / 100, 0);
   function kGoal(day = kb.day || todayISO()) {
@@ -2958,11 +2960,43 @@ function normalize(parsed) {
     return { code: s.replace(/\D/g, ""), isDM: false };
   }
 
+  const SCAN_EASE = "cubic-bezier(0.22, 1, 0.36, 1)";
+  const scanFrames = (h) => [{ height: "0px", opacity: 0, transform: "translateY(12px)", overflow: "hidden" }, { height: h + "px", opacity: 1, transform: "none", overflow: "hidden" }];
+  function scanShow(html) {
+    const box = $("kScanRes");
+    if (!box) return;
+    box.getAnimations().forEach((a) => a.cancel());
+    box.inert = false;
+    box.innerHTML = html;
+    if (!still()) box.animate(scanFrames(box.offsetHeight), { duration: 360, easing: SCAN_EASE });
+  }
+  function scanHide(then) {
+    const box = $("kScanRes");
+    if (!box || !box.firstChild || still()) { if (box) box.innerHTML = ""; then?.(); return; }
+    box.inert = true; // пока карточка уходит, повторные нажатия не проходят
+    const a = box.animate(scanFrames(box.offsetHeight).reverse(), { duration: 240, easing: SCAN_EASE, fill: "forwards" });
+    a.onfinish = () => { box.innerHTML = ""; box.inert = false; a.cancel(); then?.(); };
+  }
+
+  // Выбор темы: список плавно раскрывается и сворачивается, тема применяется после сворачивания
+  document.addEventListener("click", (e) => {
+    const head = e.target.closest("[data-theme-open]"), pick = e.target.closest("[data-theme-pick]");
+    if (!head && !pick) return;
+    const btn = head || document.querySelector("[data-theme-open]"), wrap = btn.nextElementSibling;
+    const open = head ? !wrap.classList.contains("open") : false;
+    wrap.classList.toggle("open", open); wrap.inert = !open; btn.setAttribute("aria-expanded", String(open));
+    if (!pick) return;
+    const sel = $("stTheme");
+    if (sel.value === pick.dataset.themePick) return;
+    sel.value = pick.dataset.themePick;
+    setTimeout(() => sel.dispatchEvent(new Event("change", { bubbles: true })), still() ? 0 : 320);
+  });
+
   async function lookupBarcode(code) {
     const own = Object.keys(kFoods()).find((n) => kCode(n) && kCode(n) === String(code).replace(/\D/g, ""));
     if (own && $("kScanRes")) {
       kb.scanned = { code: kCode(own), name: own, v: kFoods()[own].slice(0, 4) };
-      $("kScanRes").innerHTML = `<section class="card mt-s"><strong>${esc(own)}</strong><div class="muted small mt-s">Из вашей библиотеки</div><button type="button" class="btn mt-s" data-k="scanAdd">Добавить в приём пищи</button></section>`;
+      scanShow(`<section class="card mt-s"><strong>${esc(own)}</strong><div class="muted small mt-s">Из вашей библиотеки</div><button type="button" class="btn mt-s" data-k="scanAdd">Добавить в приём пищи</button></section>`);
       return;
     }
     const parsed = extractBarcodeFromRaw(code);
@@ -2975,7 +3009,7 @@ function normalize(parsed) {
     stopBarcodeCamera();
     try { if (navigator.vibrate) navigator.vibrate(55); } catch (_) {}
     if ($("kBarCode")) $("kBarCode").value = clean;
-    if ($("kScanRes")) $("kScanRes").innerHTML = "";
+    scanHide();
     if ($("kScanMsg")) $("kScanMsg").textContent = parsed.isDM ? `Честный ЗНАК → ${clean}` : `Код ${clean}`;
 
     // Плавная шкала загрузки 0–100%
@@ -3003,7 +3037,7 @@ function normalize(parsed) {
 
       if (!data || data.status !== 1 || !data.product) {
         setScanProgress(100, "Не найден");
-        if ($("kScanMsg")) $("kScanMsg").textContent = `Продукт ${clean} не найден. Нажмите «Новый скан» или добавьте вручную.`;
+        if ($("kScanMsg")) $("kScanMsg").textContent = `Ошибка 302: продукт ${clean} не найден. Нажмите «Новый скан» или добавьте вручную.`;
         return;
       }
       const pr = data.product, nu = pr.nutriments || {};
@@ -3019,7 +3053,7 @@ function normalize(parsed) {
       setScanProgress(100, "Готово");
       if ($("kScanMsg")) $("kScanMsg").textContent = "";
       if ($("kScanRes")) {
-        $("kScanRes").innerHTML = `<section class="card mt-s"><strong>${esc(name)}</strong><div class="muted small mt-s">На 100 г: ккал ${kcal} · Б ${p} · Ж ${f} · У ${c}</div><button type="button" class="btn mt-s" data-k="scanAdd">Добавить в приём пищи</button><button type="button" class="btn secondary mt-s" data-k="scanLib">Добавить в библиотеку</button></section>`;
+        scanShow(`<section class="card mt-s"><strong>${esc(name)}</strong><div class="muted small mt-s">На 100 г: ккал ${kcal} · Б ${p} · Ж ${f} · У ${c}</div><button type="button" class="btn mt-s" data-k="scanAdd">Добавить в приём пищи</button><button type="button" class="btn secondary mt-s" data-k="scanLib">Добавить в библиотеку</button></section>`);
       }
     } catch (err) {
       if (timeoutId) clearTimeout(timeoutId);
@@ -3027,8 +3061,8 @@ function normalize(parsed) {
       setScanProgress(null);
       if ($("kScanMsg")) {
         $("kScanMsg").textContent = err && err.name === "AbortError"
-          ? "Сервер не ответил вовремя. Попробуйте ещё раз."
-          : "Нет сети или Open Food Facts недоступен.";
+          ? "Ошибка 303: Сервер не ответил вовремя. Попробуйте ещё раз."
+          : "Ошибка 304: Нет сети или Open Food Facts недоступен.";
       }
     }
   }
@@ -3048,14 +3082,14 @@ function normalize(parsed) {
       lookupBarcode(decoded);
     } catch (_) {
       setScanProgress(null);
-      if ($("kScanMsg")) $("kScanMsg").textContent = "Код на фото не распознан — снимите ближе/ровнее или введите цифры.";
+      if ($("kScanMsg")) $("kScanMsg").textContent = "Ошибка 305: Код на фото не распознан — снимите ближе/ровнее или введите цифры.";
     }
   }
 
   async function startLiveScan(mySession) {
     const msg = $("kScanMsg");
     if (!window.isSecureContext && location.hostname !== "localhost" && location.hostname !== "127.0.0.1") {
-      if (msg) msg.textContent = "Живая камера работает только по HTTPS.";
+      if (msg) msg.textContent = "Ошибка 306: Живая камера работает только по HTTPS.";
       return;
     }
     try {
@@ -3186,16 +3220,16 @@ function normalize(parsed) {
     } catch (err) {
       if (mySession !== barSessionId || !msg) return;
       const txt = String((err && (err.message || err.name)) || err || "");
-      if (/NotAllowed|Permission/i.test(txt)) msg.textContent = "Разрешите доступ к камере или используйте фото.";
-      else if (/сети|загруз/i.test(txt)) msg.textContent = "Нет интернета для загрузки сканера.";
-      else msg.textContent = "Камера недоступна — попробуйте фото или ввод цифр.";
+      if (/NotAllowed|Permission/i.test(txt)) msg.textContent = "Ошибка 307: Разрешите доступ к камере или используйте фото.";
+      else if (/сети|загруз/i.test(txt)) msg.textContent = "Ошибка 301: Нет интернета для загрузки сканера.";
+      else msg.textContent = "Ошибка 308: Камера недоступна — попробуйте фото или ввод цифр.";
     }
   }
 
   function resetBarcodeScan() {
     kb.scanned = null;
     if ($("kBarCode")) $("kBarCode").value = "";
-    if ($("kScanRes")) $("kScanRes").innerHTML = "";
+    scanHide();
     setScanProgress(null);
     if ($("kScanMsg")) $("kScanMsg").textContent = "Запуск камеры...";
     stopBarcodeCamera();
@@ -3319,7 +3353,7 @@ function normalize(parsed) {
       if (kFoods()[p.name]) return flash("Блюдо с таким названием уже есть");
       kb.data.hidden = kb.data.hidden.filter((n) => n !== p.name);
       kb.data.foods[p.name] = [...p.v, 0]; kb.data.codes[p.name] = p.code;
-      kSave(); kClose(); render(); flash("Добавлено в библиотеку");
+      kSave(); scanHide(() => { kClose(); render(); flash("Добавлено в библиотеку"); });
     }
     else if (a === "scanAdd" && kb.scanned) {
       const p = kb.scanned;
@@ -3329,7 +3363,7 @@ function normalize(parsed) {
       kb.data.hidden = kb.data.hidden.filter((n) => n !== name);
       if (!same(kFoods()[name])) kb.data.foods[name] = [...p.v, 100];
       kSave();
-      kAmount(name);
+      scanHide(() => kAmount(name));
     }
     else if (a === "fast") kModal(`<div class="h2">Быстрые калории</div>${["Калории", "Белки, г", "Жиры, г", "Углеводы, г"].map((l, i) => kField("kQ" + i, l, "")).join("")}<button type="button" class="btn" data-k="putFast">Добавить</button>`, "back");
     else if (a === "putFast") {
@@ -3833,7 +3867,7 @@ function normalize(parsed) {
       case "reset": resetStorage(); break;
       case "restore": restoreCheckpoint(); break;
       case "fresh":
-        ask("Стереть все данные и начать с чистого дневника? Отменить это нельзя.", "Стереть", () => {
+        ask("Стереть тренировки, программы, замеры и настройки и начать с чистого дневника? Дневник КБЖУ сохранится. Отменить это нельзя.", "Стереть", () => {
           locked = false;
           state = defaultState();
           $("errorBanner").innerHTML = "";
@@ -4181,9 +4215,9 @@ function normalize(parsed) {
     if (SCREENS.includes(h) && h !== ui.tab) { ui.tab = h; render(); }
   });
 
-  const softError = (m) => { console.error(m); flash("Что-то пошло не так"); };
-  window.addEventListener("error", (e) => softError(e.message));
-  window.addEventListener("unhandledrejection", (e) => softError(e.reason));
+  const softError = (code, m, line) => { console.error(m); toast(`Ошибка ${code}${line ? ` (строка ${line})` : ""}`, "", null, 6000); };
+  window.addEventListener("error", (e) => softError(401, e.message, e.lineno));
+  window.addEventListener("unhandledrejection", (e) => softError(402, e.reason));
 
   /* ------------------------- Анимации 9.1 ------------------------- */
   const EASE91 = "cubic-bezier(0.22, 1, 0.36, 1)";
