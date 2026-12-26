@@ -50,7 +50,7 @@
     ["Бабочка", "Грудь", "weight"],
     ["Разводка гантелей", "Грудь", "weight"],
     ["Махи гантелями в стороны", "Плечи", "weight"],
-    ["Махи в стороны в блоке", "Плечи", "weight"],
+    ["Махи в блоке", "Плечи", "weight"],
     ["Обратная бабочка", "Плечи", "weight"],
     ["Жим гантелей сидя над головой", "Плечи", "weight"],
     ["Армейский жим", "Плечи", "weight"],
@@ -269,7 +269,44 @@ function normalize(parsed) {
         if (it.type === "bodyweight" && !q.bw && q.weight >= bodyW * 0.6 && bodyW) { q.bw = q.weight; q.weight = 0; }
       });
     }));
+    migrate1828(out);
     return out;
+  }
+
+  // v18.28: дубликат махов, старые повторы в махах гантелями, мышцы для отведения кисти.
+  // Отметки лежат в самих записях, поэтому повторный запуск и импорт копии ничего не меняют дважды.
+  function migrate1828(data) {
+    const byName = (n) => data.exercises.find((e) => e.name.toLowerCase() === n.toLowerCase());
+    const dup = byName("Махи в стороны в блоке");
+    if (dup) {
+      const main = byName("Махи в блоке");
+      const lists = [...data.history.map((h) => h.items || []), data.activeWorkout?.items || []];
+      if (!main) dup.name = "Махи в блоке";
+      lists.forEach((l) => l.forEach((it) => { if (it.exId === dup.id) { it.name = "Махи в блоке"; if (main) it.exId = main.id; } }));
+      if (main) {
+        data.programs.forEach((p) => {
+          p.exercises = [...new Set(p.exercises.map((id) => (id === dup.id ? main.id : id)))];
+          if (p.plan?.[dup.id]) { p.plan[main.id] ||= p.plan[dup.id]; delete p.plan[dup.id]; }
+        });
+        data.goals.forEach((g) => { if (g.exId === dup.id) g.exId = main.id; });
+        data.exercises = data.exercises.filter((e) => e !== dup);
+      }
+    }
+    data.history.forEach((h) => {
+      if (h.date >= "2026-12-26") return;
+      let changed = false;
+      (h.items || []).forEach((it) => {
+        if (it.name !== "Махи гантелями в стороны" || it.dbHalf) return;
+        it.sets.forEach((x) => { if (x.reps > 0 && x.reps % 2 === 0) { x.reps /= 2; changed = true; } });
+        it.dbHalf = true;
+      });
+      if (changed) h.tonnage = Math.round(h.items.reduce((a, it) => a + itemTonnage(it), 0));
+    });
+    const wrist = byName("Отведение кисти в стороны в блоке");
+    if (wrist && !wrist.musclesSet) {
+      if (!wrist.shares?.length) wrist.shares = [["df", 1]];
+      wrist.musclesSet = true;
+    }
   }
 
   let state = defaultState();
@@ -963,9 +1000,16 @@ function normalize(parsed) {
     if (!it || !it.sets[j]) return;
     const [removed] = it.sets.splice(j, 1);
     delete ui.drafts[i];
+    const empty = { w: "", r: "" };
+    (it.draftSets ||= []).unshift(empty);
     saveState();
     render();
-    toast("Подход удалён", ui.oneHand ? "Вернуть" : "Отменить", () => it.sets.splice(j, 0, removed));
+    if (ui.oneHand) { hideToast(); return; }
+    toast("Подход очищен", "Отменить", () => {
+      const k = it.draftSets.indexOf(empty);
+      if (k >= 0) it.draftSets.splice(k, 1);
+      it.sets.splice(j, 0, removed);
+    });
   }
 
   function removeItem(i) {
@@ -987,6 +1031,7 @@ function normalize(parsed) {
     ui.tab = "workout";
     saveState();
     render();
+    window.scrollTo(0, workoutY());
   }
 
   // Автозачёт: сохраняет все строки, где заполнены и вес, и повторы
@@ -1162,19 +1207,22 @@ function normalize(parsed) {
     return `<svg viewBox="0 0 24 24" width="1em" height="1em" aria-hidden="true" style="vertical-align:-.12em;transform:rotate(${turn}deg)"><path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
   }
 
+  // выполнено: есть подходы и не осталось незаписанных строк
+  const exDone = (it) => it.sets.length > 0 && !it.draftSets?.length;
+
   function renderItem(it, i) {
     const isBody = typeOf(it) === "bodyweight";
     const isTime = typeOf(it) === "time";
     const fold = `<button class="icon-btn" data-action="fold" data-i="${i}" aria-expanded="${!it.collapsed}" aria-label="${it.collapsed ? "Развернуть" : "Свернуть"}">${chev(it.collapsed ? "right" : "down")}</button>`;
     const del = `<button class="icon-btn" data-action="remove-item" data-i="${i}" aria-label="Убрать упражнение">×</button>`;
-    if (it.collapsed) return `<section class="card" data-key="ex-${esc(it.exId)}" data-folded="1"><div class="row-between" style="align-items:center"><strong>${it.sets.length ? "✓ " : ""}${esc(it.name)}</strong><div class="ex-actions">${del}${fold}</div></div></section>`;
+    if (it.collapsed) return `<section class="card" data-key="ex-${esc(it.exId)}" data-folded="1"><div class="row-between" style="align-items:center"><strong>${exDone(it) ? "✓ " : ""}${esc(it.name)}</strong><div class="ex-actions">${del}${fold}</div></div></section>`;
     const prev = lastSession(it.exId);
     const hint = dumbbellHint(it);
     it.draftSets ||= blankRows();
     const rows = it.draftSets.map((d, k) => `<div class="set-row-edit" data-key="draft-${rowKey(d)}"><span class="set-n">${it.sets.length + k + 1}</span>
       <input type="text" inputmode="decimal" placeholder="${isBody || isTime ? "+ кг" : "кг"}" value="${esc(d.w)}" data-draft="w" data-i="${i}" data-k="${k}" aria-label="Вес, кг" />
       <input type="text" inputmode="numeric" placeholder="${isTime ? "сек" : "повт."}" value="${esc(d.r)}" data-draft="r" data-i="${i}" data-k="${k}" aria-label="${isTime ? "Секунды" : "Повторы"}" />
-      <button class="icon-btn" data-action="del-draft" data-i="${i}" data-k="${k}" aria-label="Удалить строку">×</button></div>`).join("");
+      <button class="icon-btn" data-action="del-draft" data-i="${i}" data-k="${k}" aria-label="Очистить строку">×</button></div>`).join("");
     const best = itemBestE1RM(it);
     const setsHtml = it.sets
       .map((s, j) => {
@@ -1183,7 +1231,7 @@ function normalize(parsed) {
           <span class="set-n">${j + 1}</span>
           <span>${isTime ? setShort(s) : `${wTxt} × ${s.reps}`}</span>
           <span class="set-e1">${isTime ? "" : `1ПМ ${fmt(setE1RM(s))}`}</span>
-          <button class="icon-btn" data-action="del-set" data-i="${i}" data-j="${j}" aria-label="Удалить подход ${j + 1}">×</button>
+          <button class="icon-btn" data-action="del-set" data-i="${i}" data-j="${j}" aria-label="Очистить подход ${j + 1}">×</button>
         </div>`;
       })
       .join("");
@@ -1203,6 +1251,7 @@ function normalize(parsed) {
       <div class="mt-s">${rows}</div>
       <div class="set-actions mt-s">
         <button class="btn secondary sm" data-action="add-draft" data-i="${i}">+ Подход</button>
+        ${it.draftSets.some((d) => !d.w && !d.r) && it.sets.length + it.draftSets.length > 1 ? `<button class="btn secondary sm" data-action="drop-draft" data-i="${i}">− Подход</button>` : ""}
         ${lastSet(it) ? `<button class="btn secondary sm" data-action="repeat" data-i="${i}">Повторить ${esc(setShort(lastSet(it), isBody))}</button>` : ""}
       </div>
     </section>`;
@@ -1237,8 +1286,8 @@ function normalize(parsed) {
         <div class="oh-row"><span class="muted">Подход ${it.sets.length + 1} · упр. ${n + 1}/${list.length}</span>${oneSwitch()}</div>
         ${prev ? `<div class="oh-prev">(${esc(dateLabel(prev.date))}) ${esc(prev.sets.map((s) => setShort(s, isBody)).join(", "))}</div>` : ""}</div>
       <div class="oh-glass">${sets || `<div class="oh-set muted">Пока нет подходов</div>`}</div>
-      <div class="oh-wheels">${wheel("r", isTime ? "секунды" : "повторения", wheelVals(ui.one.r, repStep(it), isTime ? 600 : 100))}${wheel("w", isBody || isTime ? "+ вес, кг" : "вес, кг", wheelVals(ui.one.w, 1, 300))}</div>
-      <div class="oh-chips">${chip("r", -repStep(it))}${chip("r", repStep(it))}${chip("w", -0.5)}${chip("w", 0.5)}</div>
+      <div class="oh-wheels">${wheel("w", isBody || isTime ? "+ вес, кг" : "вес, кг", wheelVals(ui.one.w, 1, 300))}${wheel("r", isTime ? "секунды" : "повторения", wheelVals(ui.one.r, repStep(it), isTime ? 600 : 100))}</div>
+      <div class="oh-chips">${chip("w", -0.5)}${chip("w", 0.5)}${chip("r", -repStep(it))}${chip("r", repStep(it))}</div>
       <div class="oh-chips"><button class="btn secondary" data-action="repeat" data-i="${i}" aria-label="Повторить прошлый подход" ${rep ? "" : "disabled"}>↻ повторить подход</button><button class="btn secondary" data-action="repeat-prev" data-i="${i}" aria-label="Повторить подход прошлой тренировки" ${prev ? "" : "disabled"}>↻ прошлая тренировка</button></div>
     </div>`;
   }
@@ -1300,9 +1349,10 @@ function normalize(parsed) {
         <div class="row-between" style="align-items:center"><div class="workout-hero-top">Начало в ${startTime(aw.startedAt)}</div><span class="pill">${esc(aw.title)}</span></div>
         <div class="workout-hero-row mt-s"><div class="workout-timer-big" id="workoutTimer">${clock(elapsedSec(aw))}</div>
           <div class="circle-controls">${circle("pause", "pause" + (p ? " is-paused" : ""), p ? "M8 5v14l11-7z" : "M7 5h4v14H7zM13 5h4v14h-4z", p ? "Продолжить" : "Пауза")}${circle("finish", "finish", "M9 16.2 4.8 12l-1.4 1.4L9 19 21 7l-1.4-1.4z", "Завершить")}</div></div>
-        <div class="mt-s" style="padding-top:10px;border-top:1px solid var(--line)"><div class="oh-row"><strong>Выполнено упражнений ${aw.items.filter((it) => it.sets.length).length} из ${aw.items.length}</strong>${oneSwitch()}</div></div>
+        <div class="mt-s" style="padding-top:10px;border-top:1px solid var(--line)"><div class="oh-row"><strong>Выполнено упражнений ${aw.items.filter(exDone).length} из ${aw.items.length}</strong>${oneSwitch()}</div></div>
       </section>
       ${aw.items.map(renderItem).join("") || `<section class="card" data-key="empty"><p class="empty">Добавьте первое упражнение.</p></section>`}
+      ${aw.items.length && aw.items.every(exDone) ? `<button class="btn mt-s" data-key="finish" data-action="finish">Завершить тренировку</button>` : ""}
       <button class="btn secondary mt-s" data-key="add" data-action="goto" data-tab="pick">+ Упражнение</button>
       <button class="btn danger mt-s" data-key="cancel" data-action="cancel-workout">Отменить тренировку</button>`;
   }
@@ -1909,7 +1959,7 @@ function normalize(parsed) {
   const SUBS = {};
   "Грудь:cu=верх,cm=середина и низ;Спина:lat=широчайшие,tu=верх трапеций,mb=середина спины,lb=поясница;Плечи:df=передняя дельта,ds=средняя дельта,dr=задняя дельта;Бицепс:bi=бицепс,br=брахиалис;Трицепс:tl=длинная головка,ts=боковая и медиальная;Предплечье:ff=сгибатели,fe=разгибатели;Пресс:ab=прямые,ob=косые;Ноги:q=квадрицепс,h=задняя поверхность,gl=ягодицы,ad=приводящие,ca=икры".split(";").forEach((r) => { const [g, list] = r.split(":"); list.split(",").forEach((x) => { const [k, n] = x.split("="); SUBS[k] = { g, n }; }); });
   const EX_MUSCLES = {};
-  "Подтягивания|lat bi50 mb50 dr25;Горизонтальная тяга (узкий)|lat mb50 bi50;Горизонтальная тяга (средний)|mb lat bi50 dr25;Горизонтальная тяга (широкий)|mb dr50 lat50 bi25;Вертикальная тяга (узкий),Вертикальная тяга (средний)|lat bi50 mb25;Вертикальная тяга (широкий)|lat mb50 bi25;Вертикальная тяга в хаммере|lat bi50 mb25;Горизонтальная тяга в хаммере|mb lat bi50 dr25;Гиперэкстензия|lb gl50 h50;Шраги с гантелями|tu ff25;Жим гантелей на наклонной скамье 30°|cu df50 ts50;Жим гантелей на наклонной скамье 80°|df cu50 ts50;Жим штанги лежа,Жим гантелей лежа|cm df50 ts50;Бабочка,Разводка гантелей|cm df25;Махи гантелями в стороны,Махи в стороны в блоке|ds tu25;Махи перед собой|df cu25;Обратная бабочка|dr mb50;Жим гантелей сидя над головой,Армейский жим,Жим над головой в тренажере|df ds50 ts50 tl25;Сгибания с гантелями дроп-сет,Сгибания с W грифом,Сгибания с EZ грифом|bi br50 ff25;Сгибания с гантелями на наклонной скамье 60°,Сгибания на скамье Скотта|bi br50;Сгибания со штангой обратным хватом,Сгибания с EZ грифом обратным хватом|br fe bi50;Разгибания в блоке|ts tl50;Разгибания из-за головы|tl ts50;Скручивания кисти со штангой (сидя),Скручивания кисти со штангой (стоя)|ff;Присед в гакке|q gl50 ad50;Жим ногами|q gl50 ad50 h25;Сгибания ног лежа,Сгибания ног сидя|h ca25;Разгибания ног сидя|q;Подъем на носки|ca;Планка|ab ob50;Боковая планка|ob ab50;Косые скручивания|ob ab50".split(";").forEach((r) => { const [names, list] = r.split("|"); const m = list.split(" ").map((t) => { const [, k, p] = t.match(/^([a-z]+)(\d*)$/); return [k, p ? p / 100 : 1]; }); names.split(",").forEach((n) => (EX_MUSCLES[n.toLowerCase()] = m)); });
+  "Подтягивания|lat bi50 mb50 dr25;Горизонтальная тяга (узкий)|lat mb50 bi50;Горизонтальная тяга (средний)|mb lat bi50 dr25;Горизонтальная тяга (широкий)|mb dr50 lat50 bi25;Вертикальная тяга (узкий),Вертикальная тяга (средний)|lat bi50 mb25;Вертикальная тяга (широкий)|lat mb50 bi25;Вертикальная тяга в хаммере|lat bi50 mb25;Горизонтальная тяга в хаммере|mb lat bi50 dr25;Гиперэкстензия|lb gl50 h50;Шраги с гантелями|tu ff25;Жим гантелей на наклонной скамье 30°|cu df50 ts50;Жим гантелей на наклонной скамье 80°|df cu50 ts50;Жим штанги лежа,Жим гантелей лежа|cm df50 ts50;Бабочка,Разводка гантелей|cm df25;Махи гантелями в стороны,Махи в блоке|ds tu25;Махи перед собой|df cu25;Обратная бабочка|dr mb50;Жим гантелей сидя над головой,Армейский жим,Жим над головой в тренажере|df ds50 ts50 tl25;Сгибания с гантелями дроп-сет,Сгибания с W грифом,Сгибания с EZ грифом|bi br50 ff25;Сгибания с гантелями на наклонной скамье 60°,Сгибания на скамье Скотта|bi br50;Сгибания со штангой обратным хватом,Сгибания с EZ грифом обратным хватом|br fe bi50;Разгибания в блоке|ts tl50;Разгибания из-за головы|tl ts50;Скручивания кисти со штангой (сидя),Скручивания кисти со штангой (стоя)|ff;Присед в гакке|q gl50 ad50;Жим ногами|q gl50 ad50 h25;Сгибания ног лежа,Сгибания ног сидя|h ca25;Разгибания ног сидя|q;Подъем на носки|ca;Планка|ab ob50;Боковая планка|ob ab50;Косые скручивания|ob ab50".split(";").forEach((r) => { const [names, list] = r.split("|"); const m = list.split(" ").map((t) => { const [, k, p] = t.match(/^([a-z]+)(\d*)$/); return [k, p ? p / 100 : 1]; }); names.split(",").forEach((n) => (EX_MUSCLES[n.toLowerCase()] = m)); });
   const defShares = (name) => EX_MUSCLES[String(name || "").toLowerCase()];
   const exShares = (it) => { const e = exById(it.exId); return e?.shares?.length ? e.shares.filter(([k]) => SUBS[k]) : defShares(e?.name || it.name); };
   /* Доли по группам и подразделам; свои упражнения считаются целиком в выбранную группу */
@@ -3774,19 +3824,23 @@ function normalize(parsed) {
     tickTimers();
   }
 
+  const workoutY = () => (ui.scroll.workout && ui.scroll.workout.id === state.activeWorkout?.id ? ui.scroll.workout.y : 0);
+
   function setTab(tab) {
     if (tab !== "profile") ui.setOpen = ui.dataOpen = false;
     if (!SCREENS.includes(tab)) return;
     stopBarcodeCamera();
     resetFilters();
     const changed = ui.tab !== tab;
+    if (changed && ui.tab === "foods") { kb.q = ""; kb.cat = ""; }
+    if (changed && ui.tab === "workout" && !ui.oneHand && state.activeWorkout) ui.scroll.workout = { id: state.activeWorkout.id, y: window.scrollY };
     if (changed) { ui.oneHand = false; ui.oneId = null; }
     if (changed) Object.assign(ui, { search: "", muscle: "all", recSearch: "", histDate: "", calMonth: "", metric: "score", progEx: null });
     ui.tab = tab;
     try { history.replaceState(null, "", "#" + tab); } catch (_) { /* ignore */ }
     render();
     if (changed) { const v = $("view"); v.classList.remove("view-enter"); void v.offsetWidth; v.classList.add("view-enter"); }
-    window.scrollTo(0, 0);
+    window.scrollTo(0, tab === "workout" ? workoutY() : 0);
   }
 
   function tickTimers() {
@@ -3884,10 +3938,18 @@ function normalize(parsed) {
       case "add-set": addSet(i, Number(el.dataset.k)); break;
       case "add-draft": state.activeWorkout.items[i].draftSets.push({ w: "", r: "" }); saveState(); render(); break;
       case "del-draft": {
-        const rows = state.activeWorkout.items[i].draftSets, k = Number(el.dataset.k);
-        const [removed] = rows.splice(k, 1);
+        const row = state.activeWorkout.items[i].draftSets[Number(el.dataset.k)];
+        if (!row.w && !row.r) break;
+        const old = { ...row };
+        row.w = ""; row.r = "";
         saveState(); render();
-        toast("Строка удалена", "Отменить", () => rows.splice(k, 0, removed));
+        toast("Строка очищена", "Отменить", () => Object.assign(row, old));
+        break;
+      }
+      case "drop-draft": {
+        const rows = state.activeWorkout.items[i].draftSets;
+        const k = rows.map((d) => !d.w && !d.r).lastIndexOf(true);
+        if (k >= 0) { rows.splice(k, 1); saveState(); render(); }
         break;
       }
       case "pause": {
@@ -4560,7 +4622,7 @@ function normalize(parsed) {
         const prevLine = head.firstElementChild.querySelector(".label");
         acc.firstChild.append(...(prevLine ? [prevLine] : []), ...[...c.children].filter((x) => x !== head));
         c.append(acc); head.prepend(grip());
-        c.classList.toggle("done", !!it.sets.length); c.classList.toggle("folded", !!it.collapsed); acc.classList.toggle("closed", !!it.collapsed);
+        c.classList.toggle("done", exDone(it)); c.classList.toggle("folded", !!it.collapsed); acc.classList.toggle("closed", !!it.collapsed);
       });
   }
   const basePlay = playWorkout;
