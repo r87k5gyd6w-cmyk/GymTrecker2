@@ -1018,16 +1018,24 @@ function normalize(parsed) {
   }
 
   // Виджет на главной в состоянии «идёт тренировка»
+  let pickerTimer = 0;
+  function holdPicker() {
+    clearTimeout(pickerTimer);
+    const wrap = $("view").querySelector("[data-picker] .collapse-wrap");
+    if (!wrap || ui.progOpen === false || ui.tab !== "home" || still()) return null;
+    wrap.style.transition = "none";
+    wrap.classList.remove("open");
+    void wrap.offsetHeight;
+    wrap.style.transition = "";
+    return wrap;
+  }
   function revealPicker(delay) {
-    const picker = $("view").querySelector("[data-picker]");
-    if (!picker || ui.tab !== "home" || still()) return;
-    const ease = "cubic-bezier(0.32, 0.72, 0, 1)", run = (el, frames, duration, wait) => el.animate(frames, { duration, delay: delay + wait, easing: ease, fill: "backwards" });
-    const rise = [{ opacity: 0, transform: "translateY(12px)" }, { opacity: 1, transform: "none" }];
-    run(picker, rise, 600, 0);
-    const wrap = picker.querySelector(".collapse-wrap.open");
+    const wrap = holdPicker();
     if (!wrap) return;
-    run(wrap, [{ gridTemplateRows: "0fr", opacity: 0 }, { gridTemplateRows: "1fr", opacity: 1 }], 900, 250);
-    wrap.querySelectorAll("button").forEach((b, i) => run(b, rise, 500, 550 + i * 140));
+    pickerTimer = setTimeout(() => {
+      wrap.classList.add("open");
+      wrap.querySelectorAll("button").forEach((b, i) => b.animate([{ opacity: 0, transform: "translateY(10px)" }, { opacity: 1, transform: "none" }], { duration: 450, delay: 200 + i * 140, easing: "cubic-bezier(0.32, 0.72, 0, 1)", fill: "backwards" }));
+    }, delay);
   }
   function revealHome() {
     const hero = $("view").firstElementChild;
@@ -1080,8 +1088,8 @@ function normalize(parsed) {
       height = widget.offsetHeight;
       widget.remove();
     }
+    revealPicker(fromWorkout ? 900 : 520); // выбор программы сворачиваем до замера высот
     morphWidget(widget, height, fromWorkout ? 380 : 0);
-    revealPicker(fromWorkout ? 900 : 520);
   }
 
   function finishWorkout(auto) {
@@ -2296,7 +2304,7 @@ function normalize(parsed) {
 
   function renderProfile() {
     const lib = (tab, title, text) => `<section class="card tappable" data-action="goto" data-tab="${tab}"><div class="row-between"><div class="h2">${title}</div><span class="muted small">все ${chev("right")}</span></div><div class="muted small">${text}</div></section>`;
-    return profileBody(lib("programs", "Упражнения", `Всего: ${state.exercises.length}`) + (state.settings.kbju === false ? "" : lib("foods", "Продукты", `Всего: ${Object.keys(kFoods()).length}`))) + `<p class="muted small" style="text-align:center">v18.13 | 26.12.26</p>`;
+    return profileBody(lib("programs", "Упражнения", `Всего: ${state.exercises.length}`) + (state.settings.kbju === false ? "" : lib("foods", "Продукты", `Всего: ${Object.keys(kFoods()).length}`))) + `<p class="muted small" style="text-align:center">v18.15 | 26.12.26</p>`;
   }
 
   function profileBody(libs) {
@@ -2706,7 +2714,8 @@ function normalize(parsed) {
   const kCode = (n) => kb.data.codes?.[n] ?? K_CODES[n] ?? "";
   const K_CATS = ["мясо и рыба", "молочное", "крупы и выпечка", "овощи и фрукты", "орехи", "масла и специи", "напитки", "сладкое", "прочее", "салаты"];
   const K_RULES = [[/(^|\s)[Сс]алат|^(Оливье|Винегрет|Цезарь)/, 9], [/^(Масло|Соль|Перец|Паприка|Куркума|Корица|Приправа|Горчица)/, 5], [/^(Сок |Коктейль|Протеин)/, 6], [/^(Зефир|Печенье|Сахар|Мёд|Молоко сгущ)/, 7], [/^(Омлет|Бутерброд)/, 8], [/(Котлета|Стейк|Курин|индейки|Лосось|Фарш)/, 0], [/^(Творог|Кефир|Молоко|Греческий|Сметана|Сыр)/, 1], [/^(Овсянка|Рис|Гречка|Макароны|Хлеб|Мука|Панировочные|Сухари)/, 2], [/^(Орехи|Миндаль|Фундук|Кешью|Арахис|Фисташки|Кедровые)/, 4], [/^(Банан|Яблоко|Апельсин|Мандарин|Грейпфрут|Картоф|Огурец|Помидор|Авокадо|Лук|Чеснок|Морковь)/, 3]];
-  const kCat = (n) => kb.data.cats?.[n] || K_CATS[K_RULES.find(([r]) => r.test(n))?.[1] ?? 8];
+  const K_SALAD = /(^|\s)салат|^(оливье|винегрет|цезарь)/i;
+  const kCat = (n) => (kb.data.cats?.[n] && !(kb.data.cats[n] === "прочее" && K_SALAD.test(n)) && kb.data.cats[n]) || K_CATS[K_RULES.find(([r]) => r.test(n))?.[1] ?? 8];
   const kIsDish = (n) => (kb.data.recipes[n]?.items.length || 0) > 1;
   const kCatField = (pre, n) => `<label class="field-label" for="${pre}K">Категория</label><select id="${pre}K">${K_CATS.map((c) => `<option${n && kCat(n) === c ? " selected" : !n && c === "прочее" ? " selected" : ""}>${c}</option>`).join("")}</select>`;
   const kExtra = (pre, n) => `${kField(pre + "U", "Меры, г (например: Слайс=20, Шт.=25)", (kSizes(n) || []).map(([l, g]) => `${l}=${g}`).join(", "), "text")}${kField(pre + "C", "Штрихкод", kCode(n), "numeric")}${kCatField(pre, n)}`;
@@ -2781,11 +2790,47 @@ function normalize(parsed) {
       const l = list.filter((x) => x.meal === name);
       return l.length ? `<div class="k-line"><div class="row-between"><strong>${name}</strong><span class="muted small">ккал ${sum(l, 0)} · Б ${sum(l, 1)} · Ж ${sum(l, 2)} · У ${sum(l, 3)}</span></div><div class="muted small">${l.map((x) => esc(x.name)).join(", ")}</div></div>` : "";
     }).join("");
-    const old = $("kSumDays")?.scrollLeft;
-    kModal(`<div class="h2">Сводка · ${dateLabel(day)}</div><div class="k-days" id="kSumDays">${kDaysHtml(day, "sum")}</div>${rows}${meals || `<p class="muted small">За этот день записей нет</p>`}`);
-    const strip = $("kSumDays"), on = strip.querySelector(`[data-v="${day}"]`);
-    strip.scrollLeft = old ?? on.offsetLeft - (strip.clientWidth - on.offsetWidth) / 2;
+    const body = `${rows}${meals || `<p class="muted small">За этот день записей нет</p>`}`;
+    const title = `Сводка · ${dateLabel(day)}`, open = !$("kModal").hidden && $("kSumBody");
+    if (!open) {
+      kModal(`<div class="h2" id="kSumTitle">${title}</div><div class="k-days" id="kSumDays">${kDaysHtml(day, "sum")}</div><div id="kSumWrap" style="position:relative;overflow:hidden;touch-action:pan-y"><div id="kSumBody">${body}</div></div>`);
+      kb.sumDay = day;
+      const strip = $("kSumDays"), on = strip.querySelector(`[data-v="${day}"]`);
+      strip.scrollLeft = on.offsetLeft - (strip.clientWidth - on.offsetWidth) / 2;
+      return;
+    }
+    if (day === kb.sumDay) return;
+    const dir = day > kb.sumDay ? 1 : -1, wrap = $("kSumWrap"), next = $("kSumBody"), strip = $("kSumDays"), x = strip.scrollLeft;
+    kb.sumDay = day;
+    $("kSumTitle").textContent = title;
+    strip.innerHTML = kDaysHtml(day, "sum");
+    strip.scrollLeft = x;
+    wrap.getAnimations({ subtree: true }).forEach((a) => a.cancel());
+    wrap.querySelectorAll("[data-old]").forEach((n) => n.remove());
+    const from = wrap.offsetHeight, old = next.cloneNode(true);
+    old.removeAttribute("id"); old.dataset.old = "1";
+    Object.assign(old.style, { position: "absolute", left: 0, right: 0, top: 0, pointerEvents: "none" });
+    next.innerHTML = body;
+    if (still()) return;
+    wrap.appendChild(old);
+    const opts = { duration: 380, easing: "cubic-bezier(0.32, 0.72, 0, 1)" };
+    wrap.animate([{ height: from + "px" }, { height: next.offsetHeight + "px" }], opts);
+    next.animate([{ transform: `translateX(${100 * dir}%)` }, { transform: "none" }], opts);
+    old.animate([{ transform: "none" }, { transform: `translateX(${-100 * dir}%)` }], { ...opts, fill: "forwards" }).onfinish = () => old.remove();
   }
+  let sumSwipe = null;
+  document.addEventListener("touchstart", (e) => { const p = e.touches[0]; sumSwipe = e.target.closest("#kSumWrap") ? { x: p.clientX, y: p.clientY } : null; }, { passive: true });
+  document.addEventListener("touchend", (e) => {
+    const g = sumSwipe;
+    sumSwipe = null;
+    if (!g) return;
+    const dx = e.changedTouches[0].clientX - g.x, dy = e.changedTouches[0].clientY - g.y;
+    if (Math.abs(dx) < 45 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
+    const day = kShift(kb.sumDay, dx < 0 ? 1 : -1);
+    if (day.slice(0, 7) !== todayISO().slice(0, 7)) return;
+    kSummary(day);
+    $("kSumDays").querySelector(`[data-v="${day}"]`)?.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "smooth" });
+  }, { passive: true });
 
   function renderFood() {
     const today = todayISO();
@@ -3329,10 +3374,24 @@ function normalize(parsed) {
     kb.edit = entry; kb.size = 0; kb.qty = 1;
     kb.food = name;
     const portion = kb.edit ? kb.edit.g : kFoods()[name][4] || kSizes(name)?.[0][1];
-    kModal(`<div class="h2">${esc(name)}</div>${kField("kGrams", "Вес, г", portion || 100)}<div class="k-chips">${(kSizes(name) || [50, 100, 150, 200].map((n) => [n + " г", n])).map(([l, n]) => `<button type="button" class="k-chip" data-k="grams" data-v="${n}">${esc(l)}</button>`).join("")}</div>${kSizes(name) ? `<div class="k-chips" style="align-items:center;justify-content:center"><button type="button" class="k-chip" style="flex:0 0 44px" data-k="qty" data-v="-1" aria-label="Меньше">−</button><span id="kQty" class="small">1 шт.</span><button type="button" class="k-chip" style="flex:0 0 44px" data-k="qty" data-v="1" aria-label="Больше">+</button></div>` : ""}<p id="kCalc" class="small"></p><p id="kAfter" class="muted small"></p><button type="button" class="btn" data-k="put">${kb.edit ? "Сохранить" : "Добавить"}</button>${kFoods()[name] ? `<button type="button" class="btn secondary mt-s" data-k="fav">${kb.data.fav.includes(name) ? "★ В избранном" : "☆ В избранное"}</button>` : ""}`, kb.edit ? "close" : "back");
+    kModal(`<div class="h2">${esc(name)}</div>${kField("kGrams", "Вес, г", portion || 100)}<div class="k-chips">${(kSizes(name) || [50, 100, 150, 200].map((n) => [n + " г", n])).map(([l, n]) => `<button type="button" class="k-chip" data-k="grams" data-v="${n}">${esc(l)}</button>`).join("")}</div>${kSizes(name) ? `<div class="k-chips" style="align-items:center;justify-content:center"><button type="button" class="k-chip" style="flex:0 0 44px" data-k="qty" data-v="-1" aria-label="Меньше">−</button><span id="kQty" class="small">1 шт.</span><button type="button" class="k-chip" style="flex:0 0 44px" data-k="qty" data-v="1" aria-label="Больше">+</button></div>` : ""}${kCat(name) === "салаты" || K_SALAD.test(name) ? kSauceField() : ""}<p id="kCalc" class="small"></p><p id="kAfter" class="muted small"></p><button type="button" class="btn" data-k="put">${kb.edit ? "Сохранить" : "Добавить"}</button>${kFoods()[name] ? `<button type="button" class="btn secondary mt-s" data-k="fav">${kb.data.fav.includes(name) ? "★ В избранном" : "☆ В избранное"}</button>` : ""}`, kb.edit ? "close" : "back");
     kCalc();
     kAfter();
   }
+  const K_SAUCE = /соус|майонез|кетчуп|горчица|сметана|заправка|песто|^масло (оливк|подсолн|льнян)/i;
+  const kSauceField = () => `<label class="field-label" for="kSauce">Добавить заправку</label><select id="kSauce"><option value="">Без заправки</option>${Object.keys(kFoods()).filter((n) => K_SAUCE.test(n) && kCat(n) !== "салаты").sort((a, b) => a.localeCompare(b, "ru")).map((n) => `<option value="${esc(n)}">${esc(n)}</option>`).join("")}</select><div class="acc closed" id="kSauceBox" inert><div>${kField("kSauceG", "Заправка, г", 20)}<p id="kSauceSum" class="small"></p></div></div>`;
+  function kSauceSync() {
+    const name = $("kSauce")?.value, box = $("kSauceBox");
+    if (!box) return;
+    box.classList.toggle("closed", !name); box.inert = !name;
+    if (!name) return;
+    const kcal = (n, g) => ((kFoods()[n]?.[0] || 0) * (parseNum($(g).value) || 0)) / 100;
+    $("kSauceSum").textContent = `Всего с заправкой: ккал ${Math.round(kcal(kb.food, "kGrams") + kcal(name, "kSauceG"))}`;
+  }
+  document.addEventListener("change", (e) => { if (e.target.id === "kSauce") kSauceSync(); });
+  document.addEventListener("input", (e) => { if (e.target.id === "kGrams" || e.target.id === "kSauceG") kSauceSync(); });
+  document.addEventListener("click", (e) => { if (e.target.closest('[data-k="grams"], [data-k="qty"]')) setTimeout(kSauceSync); });
+
   function kGoalForm() {
     const g = kb.data.goal;
     const sel = (id, label, opts, cur) => `<label class="field-label" for="${id}">${label}</label><select id="${id}">${opts.map(([v, n]) => `<option value="${v}"${String(v) === String(cur) ? " selected" : ""}>${n}</option>`).join("")}</select>`;
@@ -3428,8 +3487,17 @@ function normalize(parsed) {
     else if (a === "put") {
       const g = parseNum($("kGrams").value);
       if (!(g > 0)) return $("kGrams").focus();
-      if (kb.edit) { kb.edit.g = g; kSave(); kClose(); render(); return; }
+      if (kb.edit) {
+        const add = $("kSauce")?.value, ag = add ? parseNum($("kSauceG").value) : 0;
+        if (add && !(ag > 0)) return $("kSauceG").focus();
+        kb.edit.g = g;
+        if (add) kb.data.days[kb.day].push({ meal: kb.edit.meal, name: add, g: ag, v: kFoods()[add].slice(0, 4) });
+        kSave(); kClose(); render(); return;
+      }
+      const sauce = $("kSauce")?.value, sg = sauce ? parseNum($("kSauceG").value) : 0;
+      if (sauce && !(sg > 0)) return $("kSauceG").focus();
       (kb.data.days[kb.day] ||= []).push({ meal: kb.meal, name: kb.food, g, v: kFoods()[kb.food].slice(0, 4) });
+      if (sauce) kb.data.days[kb.day].push({ meal: kb.meal, name: sauce, g: sg, v: kFoods()[sauce].slice(0, 4) });
       kSave(); kClose(); kReveal(kb.meal); flash("Блюдо добавлено");
     } else if (a === "del") {
       const day = kb.day, [gone] = kb.data.days[day].splice(Number(v), 1);
@@ -3621,11 +3689,7 @@ function normalize(parsed) {
       case "one": toggleOne(); break;
       case "one-save": oneSave(); break;
       case "one-undo": { const it = oneItem(); deleteSet(state.activeWorkout.items.indexOf(it), it.sets.length - 1); break; }
-      case "one-nav": {
-        const l = state.activeWorkout.items, next = l[l.indexOf(oneItem()) + Number(el.dataset.d)];
-        if (next) { ui.oneId = next.exId; ui.one = null; render(); }
-        break;
-      }
+      case "one-nav": oneGo(Number(el.dataset.d)); break;
       case "one-step": {
         const k = el.dataset.k, w = $("view").querySelector(`[data-wheel="${k}"]`);
         const v = Math.max(0, +(ui.one[k] + Number(el.dataset.d)).toFixed(2));
@@ -4194,11 +4258,25 @@ function normalize(parsed) {
     setSegMode(g.seg, next.dataset.mode || next.dataset.side || next.dataset.type);
   }, { passive: true, capture: true });
 
-  // выход из режима «в одной руке» свайпом вправо
+  function oneGo(d) {
+    const l = state.activeWorkout.items, next = l[l.indexOf(oneItem()) + d];
+    if (!next) return;
+    const cards = () => [...$("view").querySelectorAll(".oh > .oh-glass")];
+    const before = cards().map((c) => c.getBoundingClientRect().height);
+    ui.oneId = next.exId; ui.one = null; render();
+    if (still()) return;
+    const opts = { duration: 420, easing: "cubic-bezier(0.32, 0.72, 0, 1)" };
+    cards().forEach((c, i) => {
+      c.animate([{ height: before[i] + "px", overflow: "hidden" }, { height: c.getBoundingClientRect().height + "px", overflow: "hidden" }], opts);
+      [...c.children].forEach((x) => x.animate([{ opacity: 0, transform: `translateX(${18 * d}px)` }, { opacity: 1, transform: "none" }], opts));
+    });
+  }
+
+  // свайп по верхнему блоку листает упражнения, свайп вправо вне его — выход из режима «в одной руке»
   let oneSwipe = null;
   document.addEventListener("touchstart", (e) => {
     const p = e.touches[0];
-    oneSwipe = e.touches.length === 1 && e.target.closest(".oh") ? { x: p.clientX, y: p.clientY } : null;
+    oneSwipe = e.touches.length === 1 && e.target.closest(".oh") ? { x: p.clientX, y: p.clientY, card: !!e.target.closest(".oh-glass, .oh-chips") } : null;
   }, { passive: true });
   document.addEventListener("touchcancel", () => { oneSwipe = null; }, { passive: true });
   document.addEventListener("touchend", (e) => {
@@ -4206,6 +4284,7 @@ function normalize(parsed) {
     oneSwipe = null;
     if (!g || !ui.oneHand) return;
     const dx = e.changedTouches[0].clientX - g.x, dy = e.changedTouches[0].clientY - g.y;
+    if (g.card) { if (Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(dy) * 1.5) oneGo(dx < 0 ? 1 : -1); return; }
     if (dx > 60 && dx > Math.abs(dy) * 1.8) toggleOne();
   }, { passive: true });
 
@@ -4417,6 +4496,7 @@ function normalize(parsed) {
     let left = 5, timer = 0;
     const back = el.querySelector("[data-back]");
     const close = () => { clearInterval(timer); dismiss(el); };
+    holdPicker(); // раскроется после «Готово»
     el.querySelector("[data-ok]").onclick = () => { close(); revealHome(); };
     if (back) {
       timer = setInterval(() => { if (--left > 0) back.textContent = `Вернуться назад (${left})`; else {
