@@ -423,44 +423,45 @@ function normalize(parsed) {
   /* ------------------------- Уведомление / Отмена ------------------------- */
 
   let toastTimer = null;
-  let countTimer = null;
   let toastAction = null;
   let toastAnim = null;
   const toastStill = () => state.settings.animations === false || matchMedia("(prefers-reduced-motion: reduce)").matches;
   const toastAway = { opacity: 0, transform: "translateY(28px) scale(0.92)" };
   const toastHere = { opacity: 1, transform: "none" };
 
-  let toastLabel = "";
   function toast(text, actionLabel, fn, ms) {
-    if (!fn && toastAction) { $("toastText").textContent = `${toastLabel}. ${text}`; return; } // «Отменить» живёт все 5 секунд
-    if (fn) toastLabel = text;
+    if (!fn && toastAction) { $("toastText").textContent = text; $("toast").classList.remove("undo"); return; } // «Отменить» живёт все 5 секунд
     clearTimeout(toastTimer);
     toastAction = fn || null;
-    clearInterval(countTimer);
-    const count = $("toastCount");
-    count.hidden = !fn;
-    if (fn) {
-      let left = 5;
-      count.innerHTML = `<svg viewBox="0 0 28 28"><circle cx="14" cy="14" r="12"/></svg><b>${left}</b>`;
-      countTimer = setInterval(() => { left -= 1; const b = count.querySelector("b"); if (b && left > 0) b.textContent = left; }, 1000);
-    }
+    // Уведомление с отменой — только кнопка с кольцом таймера (зелёный → жёлтый → красный)
+    const time = ms || (fn ? 5000 : 2500);
+    $("toast").classList.toggle("undo", !!fn);
     $("toastText").textContent = text;
     const btn = $("toastBtn");
     btn.hidden = !fn;
-    btn.textContent = actionLabel || "";
+    $("toastLbl").textContent = actionLabel || "";
+    if (fn) {
+      btn.setAttribute("aria-label", `${actionLabel}: ${text}`);
+      // WAAPI: отсчёт виден и при выключенных анимациях интерфейса
+      $("toastRing").getAnimations().forEach((x) => x.cancel());
+      $("toastRing").animate([
+        { strokeDashoffset: 0, stroke: "#30d158" },
+        { strokeDashoffset: 44, stroke: "#ffd60a" },
+        { strokeDashoffset: 88, stroke: "#ff453a" },
+      ], { duration: time, fill: "forwards" });
+    }
     const box = $("toast"), fresh = box.hidden || !!toastAnim;
     toastAnim?.cancel();
     toastAnim = null;
     box.style.pointerEvents = "";
     box.hidden = false;
     if (fresh && !toastStill()) box.animate([toastAway, toastHere], { duration: 320, easing: "cubic-bezier(0.22, 1, 0.36, 1)" });
-    toastTimer = setTimeout(hideToast, ms || (fn ? 5000 : 2500));
+    toastTimer = setTimeout(hideToast, time);
   }
 
   function hideToast() {
     clearTimeout(toastTimer);
     toastAction = null;
-    clearInterval(countTimer);
     const box = $("toast");
     if (box.hidden || toastAnim) return;
     if (toastStill()) { box.hidden = true; return; }
@@ -491,7 +492,6 @@ function normalize(parsed) {
     if (toastBox.hidden || toastAnim) return;
     if (e.type === "pointercancel" || d < 40) { if (!toastStill()) toastBox.animate([{ translate: from }, { translate: "0px 0px" }], { duration: 200, easing: "ease-out" }); return; }
     clearTimeout(toastTimer);
-    clearInterval(countTimer);
     toastAction = null;
     if (toastStill()) { toastBox.hidden = true; return; }
     toastBox.style.pointerEvents = "none";
