@@ -1657,7 +1657,7 @@ function normalize(parsed) {
       if (list.length < usual * 0.6) { score *= Math.max(0.9, list.length / usual); why.push([1, "Упражнений заметно меньше обычного"]); }
       counts.push(list.length);
       scoreWhy = list.some((e) => e.known) ? why.sort((a, b) => b[0] - a[0]).slice(0, 4).map((w) => w[1]) : ["Недостаточно истории для сравнения"];
-      return { date: h.date, value: Math.round(clamp(score, 0, 10) * 10) / 10 };
+      return { date: h.date, value: Math.round(clamp(score, 0, 10) * 10) / 10, why: scoreWhy };
     }).filter(Boolean);
   }
 
@@ -2220,6 +2220,8 @@ function normalize(parsed) {
     return `<div class="muscle-stage"><svg class="muscle-svg" viewBox="${vb}" role="img" aria-label="Схема мышц ${isFront ? "спереди" : "сзади"}">
       <defs>
         <image id="mImg" href="${imgHref}" width="${w}" height="720" preserveAspectRatio="xMidYMid meet"/>
+        <filter id="mLight" color-interpolation-filters="sRGB"><feComponentTransfer><feFuncR type="linear" slope="1.75"/><feFuncG type="linear" slope="1.75"/><feFuncB type="linear" slope="1.75"/></feComponentTransfer></filter>
+        <filter id="mLightOn" color-interpolation-filters="sRGB"><feComponentTransfer><feFuncR type="linear" slope="2.3"/><feFuncG type="linear" slope="2.3"/><feFuncB type="linear" slope="2.3"/></feComponentTransfer></filter>
         <mask id="mBody" style="mask-type:alpha"><use href="#mImg"/></mask>
         <clipPath id="mLit">${lit}</clipPath>
       </defs>
@@ -4875,15 +4877,33 @@ function normalize(parsed) {
     const hit = Object.entries(kFoods()).filter(([n]) => { const s = aiStems(n); return s.length && s.every((w) => asked.includes(w)); }).slice(0, 8);
     return hit.length ? "Значения из базы на 100 г (используй только их): " + hit.map(([n, v]) => `${n} ${v.slice(0, 4).join("/")}`).join("; ") : "";
   }
-  function aiContext() {
+  // тема вопроса: от неё зависит, какие данные уйдут в запрос
+  function aiTopics(q) {
+    const s = q.toLowerCase().replace(/ё/g, "е");
+    return {
+      food: /(^|[^а-я])(ед[аыуе]|ел|ела)([^а-я]|$)|съе|поесть|ккал|кбжу|калор|белк|белок|жир|углев|завтрак|обед|ужин|перекус|диет|рацион|питан|продукт|блюд|похуд|сушк|набор массы/.test(s),
+      train: /трениров|упражн|подход|повтор|жим|тяг|присед|вес(а|ов)?([^а-я]|$)|программ|праграмм|мышц|груд|спин|ног|плеч|бицепс|трицепс|пресс|восстанов|рекорд|прогресс|застой|замен|зал|нагруз|отдых/.test(s),
+      body: /вес тела|замер|талия|обхват|фигур|похуд|сушк|набор массы|мой вес/.test(s),
+    };
+  }
+  // история только по названным упражнениям: 8 последних раз на каждое
+  function aiExHistory(q) {
+    const asked = aiStems(q);
+    const named = state.exercises.filter((v) => { const n = aiStems(v.name); return n.length && n.every((w) => asked.includes(w)); }).slice(0, 3);
+    return named.map((ex) => {
+      const rows = sortedHistory().map((h) => { const it = (h.items || []).find((x) => x.exId === ex.id && x.sets?.length); return it && `${h.date.slice(0, 10)}: ${it.sets.map((x) => (x.sec ? `${x.sec}с` : `${x.weight || 0}×${x.reps}`)).join(", ")}`; }).filter(Boolean).slice(0, 8);
+      return rows.length ? `${ex.name}: ${rows.join("; ")}` : "";
+    }).filter(Boolean).join("\n");
+  }
+  function aiContext(topic = { food: true, train: true }) {
     const out = [];
     if (state.profile.weight) out.push(`Вес тела: ${state.profile.weight} кг`);
-    if (state.settings.kbju !== false) {
+    if (topic.food && state.settings.kbju !== false) {
       const a = kb.data.days[todayISO()] || [], s = [0, 1, 2, 3].map((i) => Math.round(kSum(a, i)));
       out.push(`Съедено сегодня ккал/Б/Ж/У: ${s.join("/")}`);
       if (kb.data.set) { const g = kGoal(todayISO()); out.push(`Цель: ${g.k}/${g.p}/${g.f}/${g.c}`); }
     }
-    out.push("Восстановление мышц, %: " + Object.values(muscleRecoveryData()).map((m) => `${m.name} ${Math.round(m.pct)}`).join(", "));
+    if (topic.train) out.push("Восстановление мышц, %: " + Object.values(muscleRecoveryData()).map((m) => `${m.name} ${Math.round(m.pct)}`).join(", "));
     return out.join("\n");
   }
   function aiWeek() {
@@ -4909,9 +4929,42 @@ function normalize(parsed) {
     const hist = sortedHistory(), num = (v) => Math.round(v * 10) / 10;
     const done = (id) => hist.flatMap((h) => h.items || []).filter((x) => x.exId === id && x.sets?.length);
     const pick = (l) => l[Math.floor(Math.random() * l.length)];
+    const assisted = (n) => /гравитрон|с помощью|ассист/i.test(n), step = (w) => (w < 20 ? 1 : 2.5);
+    const dm = (d) => new Date(d.slice(0, 10) + "T12:00").toLocaleDateString("ru-RU", { day: "numeric", month: "long" });
+    const lastSets = (id) => (done(id)[0]?.sets || []).filter((x) => !x.sec && x.reps > 0);
+    if (kind === "workout") {
+      const all = scoreSeries(), e = item?.date ? all.filter((x) => x.date.startsWith(item.date)).pop() : all[all.length - 1];
+      if (!e) return "Тренировки с оценкой за эту дату не нашёл.";
+      const h = hist.find((x) => x.date === e.date);
+      const sets = workoutItems(h).map((it) => `• ${it.name || exById(it.exId)?.name}: ${it.sets.map((x) => x.sec ? `${x.sec} с` : `${x.weight || 0}×${x.reps}`).join(", ")}`).join("\n");
+      return `Тренировка ${dm(e.date)}${h.title ? ` «${h.title}»` : ""}: ${num(e.value).toLocaleString("ru-RU")} из 10.\n\nПочему такая оценка: каждое упражнение сравнивается с последними 10 тренировками с ним (обычный уровень — около 6,5), учитываются сила, объём, рекорды и тренд.\n${e.why.map((w) => `• ${w}`).join("\n") || "• Всё на обычном уровне."}\n\nПодходы:\n${sets}`;
+    }
+    if (kind === "program") {
+      const lines = item.exercises.map((id) => {
+        const ex = exById(id), sets = lastSets(id);
+        if (!ex) return "";
+        if (!sets.length) return `${ex.name}: нет истории, подберите вес на 8–12 повторов`;
+        const up = !assisted(ex.name) && Math.min(...sets.map((x) => x.reps)) >= 12 && Math.max(...sets.map((x) => x.reps)) <= 15;
+        return `${ex.name}:\n` + sets.map((x, i) => { const w = x.weight || 0, u = up && w > 0; return `  ${i + 1}) ${u ? w + step(w) : w} кг × ${u ? 8 : x.reps + 1}`; }).join("\n");
+      }).filter(Boolean);
+      return `Веса по программе «${item.name}»:\n${lines.join("\n")}\n\nПравило: все подходы по 12–15 повторов — вес вверх, иначе +1 повтор.`;
+    }
+    if (kind === "plan") {
+      const sets = lastSets(item.exId);
+      if (!sets.length) return `«${item.name}»: пока нет подходов с повторами, план составить не из чего.`;
+      let w = Math.max(...sets.map((x) => x.weight || 0));
+      const work = sets.filter((x) => (x.weight || 0) === w), n = work.length;
+      let r = Math.min(...work.map((x) => x.reps));
+      const rows = [];
+      for (let i = 1; i <= 6; i++) {
+        if (r >= 12 && w > 0 && !assisted(item.name)) { w += step(w); r = 8; } else r += 1;
+        rows.push(`Тренировка ${i}: ${n}×${r}${w ? ` по ${num(w)} кг` : ""}`);
+      }
+      return `План прогрессии «${item.name}»:\n${rows.join("\n")}\n\nНе получилось выполнить все повторы — повторите этот шаг.`;
+    }
     const intro = { week: ["Вот ваша неделя.", "Смотрим на последние 7 дней.", "Коротко о неделе."], stall: ["Проверил динамику.", "Посмотрел, где рост остановился.", "Вот что с прогрессом."], review: ["Разобрал тренировки.", "Вот что видно по журналу.", "Сравнил с прошлыми разами."], weights: ["Вот рабочие веса.", "План по весам готов.", "Берите такие цифры."], today: ["Подобрал тренировку.", "Смотрю на восстановление.", "Вот что подходит сейчас."], history: ["Нашёл в журнале.", "Вот ваши результаты.", "Из истории тренировок."], short: ["Уложимся в полчаса.", "Короткий вариант готов.", "Времени мало, берём главное."], kbju: ["Смотрю дневник.", "Вот остаток на сегодня.", "Посчитал по дневнику."], trend: ["Посмотрел замеры.", "Вот тренд веса.", "Что с весом."], forecast: ["Прикинул темп.", "Вот прогноз.", "Посчитал по последним тренировкам."], swap: ["Есть чем заменить.", "Подобрал варианты.", "Вот похожие упражнения."] };
     const why = { week: "сравниваю подходы и объём за 7 дней с предыдущими.", stall: "беру упражнения с 4 и более тренировками и сравниваю 3 последние с прежними.", review: "расчётный максимум = вес × (1 + повторы / 30).", weights: "пока в подходах меньше 12 повторов, растят повторы, а не вес.", today: "выше всех та программа, чьи мышцы восстановлены лучше.", short: "около 8 минут на упражнение, сначала разные группы мышц.", kbju: "цель минус съеденное; продукты с большей долей белка (если белок набран, то углеводов) на калорию идут первыми.", trend: "прямая по замерам за 60 дней, разовые скачки сглажены.", forecast: "темп по расчётному максимуму за 10 последних тренировок. Это ориентир, а не обещание.", swap: "та же группа мышц, впереди то, что вы делали чаще." };
-    const sign = (t) => `${pick(intro[kind])}\n${t}${why[kind] ? `\n\nПочему: ${why[kind]}` : ""}\n\nПосчитано в приложении, без ИИ.`;
+    const sign = (t) => `${pick(intro[kind])}\n${t}${why[kind] ? `\n\nПочему: ${why[kind]}` : ""}`;
     if (kind === "kbju") {
       if (state.settings.kbju === false) return null;
       if (!kb.data.set) return "Сначала задайте цель во вкладке КБЖУ, тогда посчитаю остаток.";
@@ -5060,7 +5113,7 @@ function normalize(parsed) {
   function aiBuildText(goal, days, place, min) {
     const plan = aiBuild(goal, days, place, min);
     if (!plan.length) return "Не нашёл в базе подходящих упражнений.";
-    return `Программа готова: ${AI_GOALS[goal][0].toLowerCase()}, ${days} дн. в неделю, ${min} мин.\nПодходы: ${AI_GOALS[goal][1]}.\n\n` + plan.map((d) => `ПРОГРАММА: ${d.name} | ${d.list.join("; ")}`).join("\n") + "\nСохраните нужные дни кнопками ниже.\n\nПосчитано в приложении, без ИИ.";
+    return `Программа готова: ${AI_GOALS[goal][0].toLowerCase()}, ${days} дн. в неделю, ${min} мин.\nПодходы: ${AI_GOALS[goal][1]}.\n\n` + plan.map((d) => `ПРОГРАММА: ${d.name} | ${d.list.join("; ")}`).join("\n") + "\nСохраните нужные дни кнопками ниже.";
   }
   // продукт из ответа ИИ в свою базу: значения можно поправить перед сохранением
   function aiSaveFood(f) {
@@ -5105,7 +5158,7 @@ function normalize(parsed) {
     }
     return out;
   }
-  const aiEatText = (list) => "Нашёл в вашей базе. Проверьте граммы и добавьте в дневник.\n" + list.map((f) => `• ${f.name}, ${f.g} г: ${Math.round(f.v[0] * f.g / 100)} ккал`).join("\n") + "\n" + list.map((f) => `КБЖУ: ${f.name} | ${f.v.join(" | ")} | ${f.g}`).join("\n") + "\n\nПосчитано в приложении, без ИИ.";
+  const aiEatText = (list) => "Нашёл в вашей базе. Проверьте граммы и добавьте в дневник.\n" + list.map((f) => `• ${f.name}, ${f.g} г: ${Math.round(f.v[0] * f.g / 100)} ккал`).join("\n") + "\n" + list.map((f) => `КБЖУ: ${f.name} | ${f.v.join(" | ")} | ${f.g}`).join("\n") + "";
   // синонимы и одна опечатка в слове длиной от 5 букв
   function aiClean(t) {
     const syn = { "жал": "жим", "жала": "жим", "жму": "жим", "пожму": "жим", "бенч": "жим лежа", "присед": "приседания", "качать": "тренировать", "покачать": "тренировать", "плато": "застой", "треня": "тренировка", "треню": "тренировку", "щас": "сейчас" };
@@ -5121,7 +5174,29 @@ function normalize(parsed) {
     return aiNorm(t).replace(/[?!:;]/g, " ").split(" ").filter(Boolean).map((w) => syn[w] || (w.length < 5 || vocab.includes(w) ? w : vocab.find((v) => near(w, v)) || w)).join(" ");
   }
   // набранный вопрос: считаем сами только при уверенном совпадении, иначе null и отвечает ИИ
+  function aiAskLocal(t) {
+    const s = t.toLowerCase().replace(/ё/g, "е");
+    const exs = state.exercises.filter((v) => { const n = aiStems(v.name); return n.length && n.every((w) => aiStems(s).includes(w)); }).sort((a, b) => b.name.length - a.name.length)[0];
+    if (/план.*прогресс|прогресс.*план/.test(s) && exs) return ["plan", { exId: exs.id, name: exs.name }];
+    if (/вес/.test(s) && /программ|подход/.test(s)) {
+      const words = (x) => x.toLowerCase().replace(/тт/g, "т").split(/[^a-zа-я]+/).filter((w) => w.length > 3).map((w) => w.slice(0, 4));
+      const asked = words(s), best = state.programs.map((p) => ({ p, k: words(p.name).filter((w) => asked.includes(w)).length })).sort((a, b) => b.k - a.k)[0];
+      if (best?.k) return ["program", best.p];
+    }
+    if (/оценк|разбор трениров|разбери трениров/.test(s)) {
+      const months = ["янв", "фев", "мар", "апр", "ма[йя]", "июн", "июл", "авг", "сен", "окт", "ноя", "дек"];
+      const a = s.match(new RegExp(`(\\d{1,2}) (${months.join("|")})`)), b = s.match(/(\d{1,2})\.(\d{2})/);
+      const day = Number(a?.[1] || b?.[1]), mon = a ? months.findIndex((m) => new RegExp("^" + m).test(a[2])) + 1 : Number(b?.[2]);
+      let date = "";
+      if (day && mon) { const md = `-${String(mon).padStart(2, "0")}-${String(day).padStart(2, "0")}`; date = sortedHistory().find((h) => h.date.slice(4, 10) === md)?.date.slice(0, 10) || "none"; }
+      else { const v = s.match(/(\d)[,.](\d)/); if (v) date = scoreSeries().filter((x) => x.value === Number(v[1] + "." + v[2])).pop()?.date.slice(0, 10) || "none"; }
+      return ["workout", { date }];
+    }
+    return null;
+  }
   function aiIntent(t) {
+    const own = aiAskLocal(t);
+    if (own) return own;
     if (t.length > 70) return null;
     const q = aiClean(t);
     if (/почему|зачем|как |программ|состав|созда|боль|болит|травм| не (хочу|надо|могу)/.test(q + " ")) return null;
@@ -5199,7 +5274,7 @@ function normalize(parsed) {
     d.className = "card ai-box ai-chat";
     d.innerHTML = `<header class="ai-head"><button class="ai-nav" data-x aria-label="Назад">‹</button><div class="ai-who"><strong>ИИ-тренер</strong><small>GigaChat · может ошибаться</small></div><button class="ai-nav ai-trash" data-clear aria-label="Очистить чат"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4.5h6V7M6.5 7l1 12.5h9l1-12.5M10 11v5M14 11v5"/></svg></button></header>
       <div class="ai-log" aria-live="polite"></div>
-      <div class="ai-quick"><button data-menu aria-expanded="false">Быстрые вопросы ▾</button><div class="ai-menu" hidden>${state.settings.kbju !== false ? `<button data-kind="kbju">Что осталось по КБЖУ</button>` : ""}<button data-kind="today">Что тренировать сегодня</button><button data-kind="history">История упражнения</button><button data-kind="trend">Тренд веса тела</button><button data-kind="forecast">Прогноз рекорда</button><button data-kind="short">Мало времени (30 мин)</button><button data-kind="review">Разбор тренировок</button><button data-kind="weights">Веса на следующий раз</button><button data-kind="swap">Заменить упражнение</button><button data-kind="prog">Программа под цель</button><button data-kind="week">Итоги недели</button><button data-kind="stall">Где застой</button></div></div>
+      <div class="ai-quick"><button data-menu aria-expanded="false">Быстрые вопросы ▾</button><div class="ai-menu" hidden><button data-kind="workout">Разбор тренировки</button><button data-kind="program">Веса по программе</button><button data-kind="plan">План прогрессии</button>${state.settings.kbju !== false ? `<button data-kind="kbju">Что осталось по КБЖУ</button>` : ""}<button data-kind="today">Что тренировать сегодня</button><button data-kind="history">История упражнения</button><button data-kind="trend">Тренд веса тела</button><button data-kind="forecast">Прогноз рекорда</button><button data-kind="short">Мало времени (30 мин)</button><button data-kind="review">Разбор тренировок</button><button data-kind="weights">Веса на следующий раз</button><button data-kind="swap">Заменить упражнение</button><button data-kind="prog">Программа под цель</button><button data-kind="week">Итоги недели</button><button data-kind="stall">Где застой</button></div></div>
       <div class="ai-send"><label class="ai-round" aria-label="Фото еды">+<input type="file" accept="image/*" hidden></label><textarea rows="1" placeholder="Сообщение" aria-label="Сообщение"></textarea><button class="ai-round go" data-send aria-label="Отправить">↑</button></div>`;
     document.body.append(d); d.tabIndex = -1; d.showModal(); d.focus();
     document.documentElement.classList.add("ai-page");
@@ -5208,7 +5283,7 @@ function normalize(parsed) {
     const leave = () => { if (d.classList.contains("leaving")) return; d.classList.add("leaving"); setTimeout(() => d.close(), 240); };
     const draw = (fresh) => {
       box.innerHTML = log.map((x, i) => {
-        return `<div class="ai-msg${x.me ? " me" : ""}${fresh && i === log.length - 1 ? " in" : ""}">${esc(x.me ? x.t : x.t.replace(/\*\*|^#+ /gm, "").replace(/^\s*(КБЖУ|ПЛАН|ЗАМЕНА|ПРОГРАММА):.*\|.*$/gmi, "").trim())}${x.me ? "" : aiActions(x, i)}</div>`;
+        return `<div class="ai-msg${x.me ? " me" : ""}${fresh && i === log.length - 1 ? " in" : ""}">${esc(x.me ? x.t : x.t.replace(/\*\*|^#+ /gm, "").replace(/^\s*(КБЖУ|ПЛАН|ЗАМЕНА|ПРОГРАММА):.*\|.*$/gmi, "").trim())}${x.me ? "" : aiActions(x, i)}${x.sent || x.src ? `<details class="muted small" style="margin-top:6px"><summary>Что отправлено</summary><div style="white-space:pre-wrap;user-select:text;-webkit-user-select:text">${x.sent ? `Отвечал ИИ. Ему отправлено:\n\n${esc(x.sent)}` : "Отвечало приложение по формуле, в ИИ ничего не отправлялось."}</div></details>` : ""}</div>`;
       }).join("") || `<p class="muted small">Спросите о тренировках или еде.</p>`;
       if (busy) box.insertAdjacentHTML("beforeend", `<div class="ai-msg wait">Думаю…</div>`);
       if (failed) box.insertAdjacentHTML("beforeend", `<div class="ai-msg">${esc(failed.why)}<br><button class="btn sm mt-s" data-retry>Повторить</button></div>`);
@@ -5219,7 +5294,6 @@ function normalize(parsed) {
       const cfg = aiCfg();
       if (busy) return false;
       if (!/^https:/.test(cfg.url || "")) { push("Подключите тренера: Профиль → «ИИ-тренер».", false); return false; }
-      const past = log.slice(0, again ? -1 : undefined).slice(-6).map((x) => `${x.me ? "Я" : "Ты"}: ${x.t.slice(0, 400)}`).join("\n");
       busy = true; failed = null;
       if (again) draw(); else push(shown, true);
       const wide = extra.startsWith("Расчёт приложения");
@@ -5229,13 +5303,29 @@ function normalize(parsed) {
       if (isPlan && !extra) extra = aiProgram(question) || "Программы пользователя: " + state.programs.map((p) => p.name).join("; ");
       if (isProg && !extra) extra = "Названия бери только из списка: " + state.exercises.map((e) => e.name).join("; ");
       if (!extra && !isPlan && !isProg) extra = aiKnown(question);
-      const rule = wide ? "Расширь расчёт приложения: объясни почему и дай 2–3 конкретных совета. Если меняешь замену, пиши строкой ЗАМЕНА: старое | новое" : isProg ? "На каждый день напиши строку: ПРОГРАММА: название | упражнение; упражнение"
+      let rule = wide ? "Расширь расчёт приложения: объясни почему и дай 2–3 конкретных совета. Если меняешь замену, пиши строкой ЗАМЕНА: старое | новое" : isProg ? "На каждый день напиши строку: ПРОГРАММА: название | упражнение; упражнение"
         : isSwap ? "Каждую замену напиши строкой: ЗАМЕНА: старое | новое"
         : isPlan ? "На каждое упражнение напиши только одну строку вида: Название: вес×повторы, вес×повторы, вес×повторы. Названия не меняй."
-        : "Если пишут о еде: названия бери из сообщения и не заменяй другими блюдами. Для обычных продуктов (крупы, мясо, овощи и т. п.) бери средние справочные значения готового блюда и напиши, что именно принял (например, грудка отварная). Не выдумывай цифры только для незнакомых блюд, брендов и комбо: о них спроси. На каждое посчитанное блюдо добавь строку (значения на 100 г): КБЖУ: название | ккал | белки | жиры | углеводы | граммы";
+        : "";
       // вопрос, правило и данные идут первыми: функция обрезает длинный текст с конца
+      // уточнение («а если тяжелее?») берёт тему из прошлого вопроса и 2 прошлых сообщения
+      const follow = wide || question.length < 25 || /^\s*(а|и|тогда|почему|подробнее|еще|ещё)[\s,?]|(^|\s)(это|этот|эти|него|них|там)([\s,?.]|$)/i.test(question);
+      const before = log.slice(0, -1), prevQ = follow ? [...before].reverse().find((x) => x.me)?.t || "" : "";
+      const about = `${prevQ} ${question}`, topic = aiTopics(about), general = !topic.food && !topic.train && !topic.body;
+      const byEx = aiExHistory(about), workouts = byEx ? "" : topic.train ? aiSummary(/разбор|разбер|прогресс|трениров/i.test(about) ? 10 : 5) : general ? aiSummary(3) : "";
+      if (!rule) rule = [
+        topic.train ? "Опирайся на данные тренировок ниже, называй упражнения и числа из них. Если данных не хватает, скажи, каких именно." : "",
+        topic.food ? "Если пишут о еде: названия бери из сообщения и не заменяй другими блюдами. Для обычных продуктов (крупы, мясо, овощи и т. п.) бери средние справочные значения готового блюда и напиши, что именно принял (например, грудка отварная). Не выдумывай цифры только для незнакомых блюд, брендов и комбо: о них спроси. На каждое посчитанное блюдо добавь строку (значения на 100 г): КБЖУ: название | ккал | белки | жиры | углеводы | граммы" : "",
+        general ? "Если вопрос непонятен, задай один уточняющий вопрос." : "",
+      ].filter(Boolean).join(" ");
+      const data = [
+        aiContext(general ? { food: true } : topic),
+        aiDetails(about),
+        follow && before.length ? "Прошлые сообщения:\n" + before.slice(-2).map((x) => `${x.me ? "Я" : "Ты"}: ${x.t.slice(0, 400)}`).join("\n") : "",
+        byEx ? "История упражнения:\n" + byEx : workouts ? "Тренировки:\n" + workouts : "",
+      ].filter(Boolean).join("\n");
       const full = image ? question : `Ты тренер. Отвечай кратко по-русски, строго на вопрос. В словах возможны опечатки.
-Вопрос: ${question.slice(0, 1500)}\n${rule}\n${extra}\n` + (isPlan || isProg ? `${aiContext()}\n${aiDetails(isProg ? question + " прогресс" : "")}` : `${aiContext()}\n${aiDetails(question)}\nПрошлые сообщения:\n${past || "нет"}\nТренировки:\n${aiSummary(/разбор|разбер|прогресс|трениров/i.test(question) ? 10 : 5) || "пока нет"}`);
+Вопрос: ${question.slice(0, 1500)}\n${rule}\n${extra}\n` + (isPlan || isProg ? `${aiContext({ train: true })}\n${aiDetails(isProg ? question + " прогресс" : "")}` : data);
       let answer, why = "";
       try {
         const r = await fetch(cfg.url, { method: "POST", headers: { "Content-Type": "application/json", "X-App-Password": cfg.pass || "", ...(cfg.key ? { "X-Giga-Key": cfg.key } : {}) }, body: JSON.stringify({ question: full, image }) });
@@ -5244,7 +5334,7 @@ function normalize(parsed) {
         if (!answer) why = j.error || j.errorMessage || "Пустой ответ";
       } catch (_) { why = "Нет связи с функцией. Проверьте интернет и адрес."; }
       busy = false;
-      if (answer) { push(answer, false); if (!image) { log[log.length - 1].q = question; aiStore(log); draw(); } } else { failed = { why, args: [shown, question, image, extra, true] }; draw(); }
+      if (answer) { push(answer, false); log[log.length - 1].sent = image ? `Фото и текст: ${full}` : full; aiStore(log); draw(); if (!image) { log[log.length - 1].q = question; aiStore(log); draw(); } } else { failed = { why, args: [shown, question, image, extra, true] }; draw(); }
       return true;
     };
     const quick = (kind) => {
@@ -5253,10 +5343,15 @@ function normalize(parsed) {
         if (!aw?.items.length) { push("Сначала начните тренировку и добавьте упражнения.", false); return; }
         box.insertAdjacentHTML("beforeend", `<div class="ai-msg">Что заменить?${aw.items.map((it, n) => `<br><button class="btn secondary sm mt-s" data-swap="${n}">${esc(it.name)}</button>`).join("")}</div>`);
         box.scrollTop = box.scrollHeight;
-      } else if (kind === "history" || kind === "forecast") {
+      } else if (kind === "workout" || kind === "program") {
+        const list = kind === "program" ? state.programs.map((p) => [p.id, p.name]) : sortedHistory().slice(0, 8).map((h) => [h.date.slice(0, 10), `${new Date(h.date.slice(0, 10) + "T12:00").toLocaleDateString("ru-RU")} ${h.title || ""}`]);
+        if (!list.length) { push("Пока нечего выбрать.", false); return; }
+        box.insertAdjacentHTML("beforeend", `<div class="ai-msg">${kind === "program" ? "Какая программа?" : "Какая тренировка?"}${list.map(([v, n]) => `<br><button class="btn secondary sm mt-s" data-run="${kind}" data-v="${esc(v)}">${esc(n)}</button>`).join("")}</div>`);
+        box.scrollTop = box.scrollHeight;
+      } else if (kind === "history" || kind === "forecast" || kind === "plan") {
         const list = aw?.items.length ? aw.items : [...new Map(sortedHistory().flatMap((h) => h.items || []).map((it) => [it.exId, it])).values()].slice(0, 8);
-        if (!list.length) { push("История пока пустая.", false); return; }
-        box.insertAdjacentHTML("beforeend", `<div class="ai-msg">Какое упражнение?${list.map((it) => `<br><button class="btn secondary sm mt-s" data-hist="${esc(it.exId)}" data-as="${kind}">${esc(it.name)}</button>`).join("")}</div>`);
+        if (!state.exercises.length) { push("Упражнений пока нет.", false); return; }
+        box.insertAdjacentHTML("beforeend", `<div class="ai-msg">Какое упражнение?${list.map((it) => `<br><button class="btn secondary sm mt-s" data-hist="${esc(it.exId)}" data-as="${kind}">${esc(it.name)}</button>`).join("")}<br><select class="mt-s" data-other="${kind}" aria-label="Другое упражнение"><option value="">Другое упражнение…</option>${[...state.exercises].sort((a, b) => a.name.localeCompare(b.name, "ru")).map((v) => `<option value="${esc(v.id)}">${esc(v.name)}</option>`).join("")}</select></div>`);
         box.scrollTop = box.scrollHeight;
       } else if (kind === "prog") buildStep([]);
       else {
@@ -5273,7 +5368,13 @@ function normalize(parsed) {
       box.insertAdjacentHTML("beforeend", `<div class="ai-msg" data-wizard>${title}${list.map(([k, n]) => `<br><button class="btn secondary sm mt-s" data-build="${[...v, k].join(",")}">${n}</button>`).join("")}${v.length ? "" : `<br><button class="btn secondary sm mt-s" data-own>Своя цель (ИИ)</button>`}</div>`);
       box.scrollTop = box.scrollHeight;
     };
-    const reply = (shown, t, q = shown) => { failed = null; push(shown, true); push(t, false); log[log.length - 1].more = q; aiStore(log); draw(); };
+    const reply = (shown, t, q = shown) => { failed = null; push(shown, true); push(t, false); log[log.length - 1].more = q; log[log.length - 1].src = "app"; aiStore(log); draw(); };
+    box.addEventListener("change", (e) => {
+      const el = e.target.closest("[data-other]"), ex = el && exById(el.value);
+      if (!ex) return;
+      const k = el.dataset.other;
+      reply(`${{ forecast: "Прогноз", plan: "План прогрессии" }[k] || "История"}: ${ex.name}`, aiLocal(k, { exId: ex.id, name: ex.name, muscle: ex.muscle }) || "Для этого упражнения пока мало данных.");
+    });
     d.addEventListener("click", async (e) => {
       e.stopPropagation();
       if (e.target.closest("[data-x]")) { leave(); return; }
@@ -5297,8 +5398,15 @@ function normalize(parsed) {
       }
       const pk = e.target.closest("[data-pick]");
       if (pk) { const f = JSON.parse(pk.dataset.pick); reply(f.name, aiEatText([f])); return; }
+      const run = e.target.closest("[data-run]");
+      if (run) {
+        const k = run.dataset.run, v = run.dataset.v;
+        const it = k === "program" ? state.programs.find((p) => String(p.id) === v) : { date: v };
+        if (it) reply(`${k === "program" ? "Веса по программе" : "Разбор тренировки"}: ${run.textContent}`, aiLocal(k, it));
+        return;
+      }
       const hb = e.target.closest("[data-hist]");
-      if (hb) { const ex = exById(hb.dataset.hist), name = ex?.name || hb.textContent; reply(`${hb.dataset.as === "forecast" ? "Прогноз" : "История"}: ${name}`, aiLocal(hb.dataset.as, { exId: hb.dataset.hist, name })); return; }
+      if (hb) { const ex = exById(hb.dataset.hist), name = ex?.name || hb.textContent; reply(`${{ forecast: "Прогноз", plan: "План прогрессии" }[hb.dataset.as] || "История"}: ${name}`, aiLocal(hb.dataset.as, { exId: hb.dataset.hist, name })); return; }
       const sw = e.target.closest("[data-swap]");
       if (sw) {
         const it = state.activeWorkout?.items[Number(sw.dataset.swap)];

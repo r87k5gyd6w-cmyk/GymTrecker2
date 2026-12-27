@@ -754,6 +754,8 @@ summary.btn.new-ex{display:flex;align-items:center;justify-content:center}
 .muscle-svg .m-fill.hot{fill-opacity:0.86}
 .muscle-svg .m-fill:hover{fill-opacity:0.92}
 .muscle-svg .m-ring{fill:none;stroke:rgba(255,255,255,0.92);stroke-width:2.2;stroke-linejoin:round;stroke-linecap:round;vector-effect:non-scaling-stroke;pointer-events:none;opacity:0;filter:drop-shadow(0 0 5px rgba(255,255,255,.55));transition:opacity var(--dur-fast) var(--ease)}
+:root[data-theme="light"] .muscle-svg .muscle-photo{filter:url(#mLight)}
+:root[data-theme="light"] .muscle-svg .muscle-lit{filter:url(#mLightOn)}
 :root[data-theme="light"] .muscle-svg .m-ring{stroke:rgba(15,23,42,0.88);filter:drop-shadow(0 0 4px rgba(15,23,42,.32))}
 .muscle-svg .m-ring.sel{opacity:1}
 .md-stack{display:grid;min-height:106px}
@@ -1049,6 +1051,6 @@ html:has(#splash){background:#07080a}
   </noscript>
 
   
-<script>(()=>{let done=false;const run=()=>{if(done)return;done=true;const n=document.createElement("script");n.src="app.js?v=20.12";n.onload=()=>window.spGo&&window.spGo();n.onerror=()=>{document.getElementById("splash")?.remove();document.body.insertAdjacentHTML("afterbegin","<p style=\"position:fixed;inset:0;z-index:9999;margin:0;background:#000;color:#fff;padding:60px 20px;text-align:center\">Ошибка 403: не загрузился файл app.js. Проверьте интернет и что файл лежит рядом с index.html.</p>")};document.body.appendChild(n)};requestAnimationFrame(()=>requestAnimationFrame(run));setTimeout(run,400)})();</script>
+<script>(()=>{let done=false;const run=()=>{if(done)return;done=true;const n=document.createElement("script");n.src="app.js?v=20.15";n.onload=()=>window.spGo&&window.spGo();n.onerror=()=>{document.getElementById("splash")?.remove();document.body.insertAdjacentHTML("afterbegin","<p style=\"position:fixed;inset:0;z-index:9999;margin:0;background:#000;color:#fff;padding:60px 20px;text-align:center\">Ошибка 403: не загрузился файл app.js. Проверьте интернет и что файл лежит рядом с index.html.</p>")};document.body.appendChild(n)};requestAnimationFrame(()=>requestAnimationFrame(run));setTimeout(run,400)})();</script>
 </body>
 </html>

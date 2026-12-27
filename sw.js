@@ -1,5 +1,5 @@
 // GymTrack: запуск из сохранённой копии, обновление в фоне; остальные файлы — сначала сеть
-const CACHE = "gymtrack-v20.12";
+const CACHE = "gymtrack-v20.15";
 // библиотеки сканера: своя копия, которая переживает обновления приложения
 const ZX = "https://cdn.jsdelivr.net/npm/zxing-wasm@3.1.6/dist/";
 const LIBS = [ZX + "iife/reader/index.js", ZX + "reader/zxing_reader.wasm", "https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js"];
