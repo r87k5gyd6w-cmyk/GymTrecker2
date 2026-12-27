@@ -4877,12 +4877,44 @@ function normalize(parsed) {
     const hit = Object.entries(kFoods()).filter(([n]) => { const s = aiStems(n); return s.length && s.every((w) => asked.includes(w)); }).slice(0, 8);
     return hit.length ? "Значения из базы на 100 г (используй только их): " + hit.map(([n, v]) => `${n} ${v.slice(0, 4).join("/")}`).join("; ") : "";
   }
+  // боль и «кто ты» отвечает само приложение: медицинских советов от модели не берём
+  const AI_PAIN = "Немедленно прекратите упражнение, которое вызывает боль, и не тренируйтесь через неё. Обратитесь к специалисту: травматологу-ортопеду или спортивному врачу. Медицинские рекомендации я не даю.";
+  const AI_PAIN_RE = /(^|[^а-я])(боль($|[^а-я])|боли($|[^а-я])|болью|болит|болят|болел[аои]?($|[^а-я])|болезнен|травм|потянул|надорвал|защемил|прострел)/;
+  function aiGuard(t, log) {
+    const s = String(t).toLowerCase().replace(/ё/g, "е");
+    if (/^\s*(а )?(ты кто|кто ты)( такой)?[\s?!.]*$/.test(s)) return { t: "Я ИИ-тренер GymTrack, работаю на GigaChat. Помогаю с тренировками, весами и дневником питания. Могу ошибаться." };
+    if (AI_PAIN_RE.test(s)) return { t: AI_PAIN, pain: true };
+    // продолжение разговора о боли: тот же ответ, пока не начат новый вопрос
+    const last = [...log].reverse().find((x) => !x.me), topic = aiTopics(s);
+    if (last?.pain && !topic.food && !/\?|(^|[^а-я])(как|какие|сколько|что|составь)($|[^а-я])/.test(s)) return { t: AI_PAIN, pain: true };
+    return null;
+  }
+  // «таймер 2 минуты», «отдых 90 сек»: секунды или 0, если это не просьба о таймере
+  function aiRestSec(t) {
+    const m = String(t).toLowerCase().trim().match(/^(?:(?:поставь|запусти|включи|засеки)\s+)?(?:таймер|отдых)(?:\s+отдыха)?(?:\s+на)?(?:\s+(\d{1,3})\s*(секунд[уы]?|сек|с|минут[уы]?|мин|м)?)?[.!]?$/);
+    if (!m) return 0;
+    const n = Number(m[1] || 90);
+    return Math.min(3600, m[2]?.startsWith("м") || (!m[2] && n <= 10) ? n * 60 : n);
+  }
+  let aiRestTimer = 0;
+  // подходы по группам за 28 дней: считаем сами, по основной мышце
+  function aiLeast() {
+    const sum = Object.fromEntries(GROUPS.map((g) => [g, 0])), names = {};
+    for (const it of state.history.filter((h) => h.date.slice(0, 10) > aiAgo(28)).flatMap((h) => h.items || [])) {
+      if (!(it.muscle in sum) || !it.sets?.length) continue;
+      sum[it.muscle] += it.sets.length;
+      (names[it.muscle] ||= new Set()).add(it.name);
+    }
+    if (!Object.values(sum).some(Boolean)) return "За последние 28 дней тренировок в дневнике нет.";
+    const list = Object.entries(sum).sort((a, b) => a[1] - b[1]);
+    return `Меньше всего подходов за 28 дней:\n` + list.slice(0, 3).map(([g, n]) => `• ${g}: ${n}${names[g] ? ` (${[...names[g]].join(", ")})` : ""}`).join("\n") + `\n\nВсе группы: ${list.map(([g, n]) => `${g} ${n}`).join(", ")}.\nСчитаю по основной мышце упражнения.`;
+  }
   // тема вопроса: от неё зависит, какие данные уйдут в запрос
   function aiTopics(q) {
     const s = q.toLowerCase().replace(/ё/g, "е");
     return {
       food: /(^|[^а-я])(ед[аыуе]|ел|ела)([^а-я]|$)|съе|поесть|ккал|кбжу|калор|белк|белок|жир|углев|завтрак|обед|ужин|перекус|диет|рацион|питан|продукт|блюд|похуд|сушк|набор массы/.test(s),
-      train: /трениров|упражн|подход|повтор|жим|тяг|присед|вес(а|ов)?([^а-я]|$)|программ|праграмм|мышц|груд|спин|ног|плеч|бицепс|трицепс|пресс|восстанов|рекорд|прогресс|застой|замен|зал|нагруз|отдых/.test(s),
+      train: /трениров|упражн|подход|повтор|жим|жму|жать|боль|болит|тяг|присед|вес(а|ов)?([^а-я]|$)|программ|праграмм|мышц|груд|спин|ног|плеч|бицепс|трицепс|пресс|восстанов|рекорд|прогресс|застой|замен|зал|нагруз|отдых/.test(s),
       body: /вес тела|замер|талия|обхват|фигур|похуд|сушк|набор массы|мой вес/.test(s),
     };
   }
@@ -4926,6 +4958,7 @@ function normalize(parsed) {
   }
   // готовые запросы считаются на устройстве: без сети и токенов. null = пусть отвечает ИИ
   function aiLocal(kind, item) {
+    if (kind === "least") return aiLeast();
     const hist = sortedHistory(), num = (v) => Math.round(v * 10) / 10;
     const done = (id) => hist.flatMap((h) => h.items || []).filter((x) => x.exId === id && x.sets?.length);
     const pick = (l) => l[Math.floor(Math.random() * l.length)];
@@ -5143,7 +5176,7 @@ function normalize(parsed) {
   // «творог 200 г»: находим продукты в базе; null = пусть отвечает ИИ
   function aiEat(t) {
     if (state.settings.kbju === false || t.length > 90 || /\?|сколько|можно|почему|чем |полезн|замен|трениров/i.test(t)) return null;
-    const verb = /^(добавь|добавить|съел[а]?|записать|запиши)\s+/i, asked = verb.test(t);
+    const verb = /^(?:я\s+)?(добавь|добавить|съел[а]?|записать|запиши)(?:\s+в дневник)?\s+/i, asked = verb.test(t);
     const foods = Object.entries(kFoods()).map(([n, v]) => ({ n, v, s: aiStems(n.replace("(оценка)", "")) })).filter((f) => f.s.length);
     const out = [];
     for (const part of t.replace(verb, "").split(/\s+и\s+|,\s+|\+/)) {
@@ -5183,6 +5216,9 @@ function normalize(parsed) {
       const asked = words(s), best = state.programs.map((p) => ({ p, k: words(p.name).filter((w) => asked.includes(w)).length })).sort((a, b) => b.k - a.k)[0];
       if (best?.k) return ["program", best.p];
     }
+    if (/(мышц|групп)[^.?!]*меньше всего|меньше всего[^.?!]*(мышц|трениру|кача)|отстающ[а-я]* (мышц|групп)/.test(s)) return ["least"];
+    if (/(составь|подбери|дай)( мне)? тренировку|тренировк[ау] на сегодня/.test(s) && !/программ/.test(s)) return ["today"];
+    if (/покажи[^.?!]*прогресс|(мой|как) прогресс/.test(s) && !exs) return ["review"];
     if (/оценк|разбор трениров|разбери трениров/.test(s)) {
       const months = ["янв", "фев", "мар", "апр", "ма[йя]", "июн", "июл", "авг", "сен", "окт", "ноя", "дек"];
       const a = s.match(new RegExp(`(\\d{1,2}) (${months.join("|")})`)), b = s.match(/(\d{1,2})\.(\d{2})/);
@@ -5290,9 +5326,17 @@ function normalize(parsed) {
       box.scrollTop = box.scrollHeight;
     };
     const push = (t, me) => { log.push({ t, me }); log = log.slice(-40); aiStore(log); draw(true); };
+    const guarded = (shown, text) => {
+      const g = aiGuard(text, log);
+      if (!g) return false;
+      failed = null; push(shown, true); push(g.t, false);
+      if (g.pain) { log[log.length - 1].pain = true; aiStore(log); }
+      return true;
+    };
     const ask = async (shown, question, image, extra = "", again = false) => {
       const cfg = aiCfg();
       if (busy) return false;
+      if (!extra && guarded(shown, image ? shown : question)) return true;
       if (!/^https:/.test(cfg.url || "")) { push("Подключите тренера: Профиль → «ИИ-тренер».", false); return false; }
       busy = true; failed = null;
       if (again) draw(); else push(shown, true);
@@ -5308,20 +5352,22 @@ function normalize(parsed) {
         : isPlan ? "На каждое упражнение напиши только одну строку вида: Название: вес×повторы, вес×повторы, вес×повторы. Названия не меняй."
         : "";
       // вопрос, правило и данные идут первыми: функция обрезает длинный текст с конца
-      // уточнение («а если тяжелее?») берёт тему из прошлого вопроса и 2 прошлых сообщения
-      const follow = wide || question.length < 25 || /^\s*(а|и|тогда|почему|подробнее|еще|ещё)[\s,?]|(^|\s)(это|этот|эти|него|них|там)([\s,?.]|$)/i.test(question);
-      const before = log.slice(0, -1), prevQ = follow ? [...before].reverse().find((x) => x.me)?.t || "" : "";
-      const about = `${prevQ} ${question}`, topic = aiTopics(about), general = !topic.food && !topic.train && !topic.body;
+      // продолжение: уточнение или ответ на вопрос тренера; тогда берём 3 прошлые пары реплик
+      const before = log.slice(0, -1), lastAi = [...before].reverse().find((x) => !x.me)?.t || "";
+      const follow = wide || question.length < 25 || /\?|уточни|не хватает/i.test(lastAi) || /^\s*(а|и|тогда|почему|подробнее|еще|ещё)[\s,?]|(^|\s)(это|этот|эти|него|них|там)([\s,?.]|$)/i.test(question);
+      // тема берётся из последней прошлой реплики, где она есть
+      const prevQ = follow ? before.filter((x) => x.me).slice(-3).reverse().find((x) => Object.values(aiTopics(x.t)).some(Boolean))?.t || "" : "";
+      const about = `${prevQ} ${question}`.replace(/(^|\s)(жму|жать)(?=\s|$)/gi, "$1жим"), topic = aiTopics(about), general = !topic.food && !topic.train && !topic.body;
       const byEx = aiExHistory(about), workouts = byEx ? "" : topic.train ? aiSummary(/разбор|разбер|прогресс|трениров/i.test(about) ? 10 : 5) : general ? aiSummary(3) : "";
       if (!rule) rule = [
-        topic.train ? "Опирайся на данные тренировок ниже, называй упражнения и числа из них. Если данных не хватает, скажи, каких именно." : "",
-        topic.food ? "Если пишут о еде: названия бери из сообщения и не заменяй другими блюдами. Для обычных продуктов (крупы, мясо, овощи и т. п.) бери средние справочные значения готового блюда и напиши, что именно принял (например, грудка отварная). Не выдумывай цифры только для незнакомых блюд, брендов и комбо: о них спроси. На каждое посчитанное блюдо добавь строку (значения на 100 г): КБЖУ: название | ккал | белки | жиры | углеводы | граммы" : "",
+        topic.train ? "Опирайся на данные тренировок ниже, называй упражнения и числа из них. Сначала ответь по тому, что есть, потом, если нужно, задай не больше одного вопроса." : "",
+        topic.food ? "Еда: названия бери из сообщения. Для обычных продуктов сразу считай по средним значениям готового блюда и напиши, что принял; не переспрашивай вид и калорийность. Спрашивай только про незнакомые блюда и бренды или если нет веса. На каждое посчитанное блюдо добавь строку (на 100 г): КБЖУ: название | ккал | белки | жиры | углеводы | граммы" : "",
         general ? "Если вопрос непонятен, задай один уточняющий вопрос." : "",
       ].filter(Boolean).join(" ");
       const data = [
         aiContext(general ? { food: true } : topic),
         aiDetails(about),
-        follow && before.length ? "Прошлые сообщения:\n" + before.slice(-2).map((x) => `${x.me ? "Я" : "Ты"}: ${x.t.slice(0, 400)}`).join("\n") : "",
+        follow && before.length ? "Прошлые сообщения:\n" + before.slice(-6).map((x) => `${x.me ? "Я" : "Ты"}: ${x.t.slice(0, 400)}`).join("\n") : "",
         byEx ? "История упражнения:\n" + byEx : workouts ? "Тренировки:\n" + workouts : "",
       ].filter(Boolean).join("\n");
       const full = image ? question : `Ты тренер. Отвечай кратко по-русски, строго на вопрос. В словах возможны опечатки.
@@ -5419,11 +5465,18 @@ function normalize(parsed) {
       menu.hidden = e.target.closest("[data-menu]") ? !menu.hidden : true;
       toggle.setAttribute("aria-expanded", String(!menu.hidden));
       const q = e.target.closest("[data-q]");
-      if (q) ask(q.dataset.q, q.dataset.q);
+      if (q) { if (aiAskLocal(q.dataset.q)?.[0] === "least") reply(q.dataset.q, aiLeast()); else ask(q.dataset.q, q.dataset.q); }
       const k = e.target.closest("[data-kind]");
       if (k && !busy) quick(k.dataset.kind);
       const t = area.value.trim();
       if (!e.target.closest("[data-send]") || !t || busy) return;
+      if (guarded(t, t)) { area.value = ""; return; }
+      const rest = aiRestSec(t);
+      if (rest) {
+        clearTimeout(aiRestTimer);
+        aiRestTimer = setTimeout(() => { navigator.vibrate?.(300); toast("Отдых окончен, пора к подходу"); }, rest * 1000);
+        reply(t, `Таймер отдыха: ${clock(rest)}. Не закрывайте приложение, иначе сигнал может не прийти.`); log[log.length - 1].more = ""; aiStore(log); draw(); area.value = ""; return;
+      }
       const found = aiIntent(t), local = found && aiLocal(found[0], found[1]);
       if (local) { reply(t, local); area.value = ""; }
       else {
