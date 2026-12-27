@@ -4904,17 +4904,248 @@ function normalize(parsed) {
     for (const h of sortedHistory()) for (const it of h.items || []) { const v = itemBestE1RM(it); if (v > 0) (by[it.name] ||= []).push({ v, t: (it.sets || []).map((x) => setShort(x)).join(", ") }); }
     return Object.entries(by).filter(([, l]) => l.length >= 4 && Math.max(...l.slice(0, 3).map((x) => x.v)) <= Math.max(...l.slice(3).map((x) => x.v))).slice(0, 6).map(([n, l]) => `${n}: ${l.slice(0, 3).map((x) => x.t).join(" / ")}`);
   }
+  // готовые запросы считаются на устройстве: без сети и токенов. null = пусть отвечает ИИ
+  function aiLocal(kind, item) {
+    const hist = sortedHistory(), num = (v) => Math.round(v * 10) / 10;
+    const done = (id) => hist.flatMap((h) => h.items || []).filter((x) => x.exId === id && x.sets?.length);
+    const pick = (l) => l[Math.floor(Math.random() * l.length)];
+    const intro = { week: ["Вот ваша неделя.", "Смотрим на последние 7 дней.", "Коротко о неделе."], stall: ["Проверил динамику.", "Посмотрел, где рост остановился.", "Вот что с прогрессом."], review: ["Разобрал тренировки.", "Вот что видно по журналу.", "Сравнил с прошлыми разами."], weights: ["Вот рабочие веса.", "План по весам готов.", "Берите такие цифры."], today: ["Подобрал тренировку.", "Смотрю на восстановление.", "Вот что подходит сейчас."], history: ["Нашёл в журнале.", "Вот ваши результаты.", "Из истории тренировок."], short: ["Уложимся в полчаса.", "Короткий вариант готов.", "Времени мало, берём главное."], kbju: ["Смотрю дневник.", "Вот остаток на сегодня.", "Посчитал по дневнику."], trend: ["Посмотрел замеры.", "Вот тренд веса.", "Что с весом."], forecast: ["Прикинул темп.", "Вот прогноз.", "Посчитал по последним тренировкам."], swap: ["Есть чем заменить.", "Подобрал варианты.", "Вот похожие упражнения."] };
+    const why = { week: "сравниваю подходы и объём за 7 дней с предыдущими.", stall: "беру упражнения с 4 и более тренировками и сравниваю 3 последние с прежними.", review: "расчётный максимум = вес × (1 + повторы / 30).", weights: "пока в подходах меньше 12 повторов, растят повторы, а не вес.", today: "выше всех та программа, чьи мышцы восстановлены лучше.", short: "около 8 минут на упражнение, сначала разные группы мышц.", kbju: "цель минус съеденное; продукты с большей долей белка (если белок набран, то углеводов) на калорию идут первыми.", trend: "прямая по замерам за 60 дней, разовые скачки сглажены.", forecast: "темп по расчётному максимуму за 10 последних тренировок. Это ориентир, а не обещание.", swap: "та же группа мышц, впереди то, что вы делали чаще." };
+    const sign = (t) => `${pick(intro[kind])}\n${t}${why[kind] ? `\n\nПочему: ${why[kind]}` : ""}\n\nПосчитано в приложении, без ИИ.`;
+    if (kind === "kbju") {
+      if (state.settings.kbju === false) return null;
+      if (!kb.data.set) return "Сначала задайте цель во вкладке КБЖУ, тогда посчитаю остаток.";
+      const g = kGoal(todayISO()), a = kb.data.days[todayISO()] || [];
+      const left = [g.k, g.p, g.f, g.c].map((v, i) => Math.round(v - kSum(a, i)));
+      const head = `Цель: ${g.k} ккал, Б ${g.p}, Ж ${g.f}, У ${g.c}.\n` + ["Калории", "Белки", "Жиры", "Углеводы"].map((n, i) => `${n}: ${left[i] >= 0 ? `осталось ${left[i]}` : `сверх цели ${-left[i]}`}${i ? " г" : " ккал"}`).join("\n");
+      if (left[0] < 50) return sign(`${head}\n\nКалории на сегодня набраны.`);
+      const i = left[1] > 10 ? 1 : 3;
+      const foods = Object.entries(kFoods()).map(([n, v]) => ({ n, v: v.slice(0, 4).map(Number) })).filter((f) => f.v[0] > 20 && f.v[i] >= 5).sort((x, y) => y.v[i] / y.v[0] - x.v[i] / x.v[0]);
+      // порция: закрыть остаток, но не больше 300 г и не выйти за калории
+      const list = foods.map((f) => ({ ...f, g: Math.floor(Math.min(300, Math.max(0, left[i]) / f.v[i] * 100, left[0] / f.v[0] * 100) / 10) * 10 })).filter((f) => f.g >= 30).slice(0, 3);
+      if (!list.length) return sign(`${head}\n\nПодходящих продуктов в вашей базе не нашёл.`);
+      return sign(`${head}\n\nЧем добрать (любой один вариант):\n` + list.map((f) => `• ${f.n}, ${f.g} г: ${Math.round(f.v[0] * f.g / 100)} ккал, ${i === 1 ? "белка" : "углеводов"} ${Math.round(f.v[i] * f.g / 100)} г`).join("\n") + "\n" + list.map((f) => `КБЖУ: ${f.n} | ${f.v.join(" | ")} | ${f.g}`).join("\n"));
+    }
+    // наклон прямой по точкам [дата, значение], в неделю
+    const slope = (pts) => {
+      const p = pts.map(([d, v]) => [new Date(d.slice(0, 10) + "T12:00:00").getTime() / 6048e5, v]);
+      const mx = p.reduce((a, q) => a + q[0], 0) / p.length, my = p.reduce((a, q) => a + q[1], 0) / p.length;
+      const den = p.reduce((a, q) => a + (q[0] - mx) ** 2, 0);
+      return den ? p.reduce((a, q) => a + (q[0] - mx) * (q[1] - my), 0) / den : 0;
+    };
+    const span = (pts) => pts.length ? (new Date(pts[pts.length - 1][0].slice(0, 10)) - new Date(pts[0][0].slice(0, 10))) / 864e5 : 0;
+    if (kind === "trend") {
+      const pts = (state.bodyLog || []).filter((b) => b.type === "weight" && b.date.slice(0, 10) >= aiAgo(60)).sort((a, b) => a.date.localeCompare(b.date)).map((b) => [b.date, Number(b.value)]);
+      if (pts.length < 3 || span(pts) < 7) return sign("Для тренда нужно хотя бы 3 замера веса с разницей от недели. Добавьте их в замерах тела.");
+      const k = slope(pts), dir = Math.abs(k) < 0.1 ? "держится на месте" : `${k > 0 ? "растёт" : "снижается"} примерно на ${num(Math.abs(k))} кг в неделю`;
+      let food = "";
+      const days = Object.keys(kb.data.days).filter((d) => d >= aiAgo(14) && d < todayISO() && kb.data.days[d].length);
+      if (state.settings.kbju !== false && kb.data.set && days.length >= 4) {
+        const avg = Math.round(days.reduce((a, d) => a + kSum(kb.data.days[d], 0), 0) / days.length);
+        food = `\nПо дневнику за ${days.length} дн.: в среднем ${avg} ккал при цели ${kGoal(todayISO()).k}. Если записано не всё, цифра занижена.`;
+      }
+      return sign(`Вес: ${pts[0][1]} → ${pts[pts.length - 1][1]} кг за ${Math.round(span(pts))} дн., ${dir}.${food}`);
+    }
+    if (kind === "forecast") {
+      const all = hist.flatMap((h) => (h.items || []).filter((x) => x.exId === item.exId && x.sets?.length).map((x) => [h.date, itemBestE1RM(x)])).filter((p) => p[1] > 0);
+      const last = all.slice(0, 10).reverse();
+      if (last.length < 4 || span(last) < 14) return sign(`«${item.name}»: для прогноза нужно от 4 тренировок за 2 недели и больше.`);
+      const top = Math.max(...all.map((p) => p[1])), k = slope(last);
+      const goal = item.target > top ? item.target : (Math.floor(top / 5) + 1) * 5;
+      const head = `${item.name}: рекорд (расчётный максимум) ${num(top)} кг.`;
+      if (item.target && item.target <= top) return sign(`${head}\n${item.target} кг вам уже по расчёту по силам.`);
+      if (k <= 0.05) return sign(`${head}\nРоста за последние тренировки нет, поэтому срок не назвать.`);
+      const weeks = Math.max(1, Math.ceil((goal - top) / k));
+      return sign(`${head}\nТемп: +${num(k)} кг в неделю.\n${goal} кг: ${weeks > 26 ? "дальше чем через полгода, так далеко прогноз ненадёжен" : `примерно через ${weeks} нед.`}`);
+    }
+    if (kind === "week") {
+      const low = Object.values(muscleRecoveryData()).sort((a, b) => b.pct - a.pct).slice(0, 2).map((m) => m.name);
+      return sign(`${aiWeek()}\nСовет: сильнее всего восстановились ${low.join(" и ")}, их можно взять следующими.`);
+    }
+    if (kind === "stall") {
+      const l = aiStall();
+      return sign(l.length ? `Нет роста 3 тренировки:\n${l.map((v) => v.replace(":", " —")).join("\n")}\n\nЧто сделать: добавьте 1 повтор в первом подходе. Не выходит: снизьте вес на 10% и наберите на 2–3 повтора больше.` : "Застоя не нашёл: по упражнениям с 4 и более тренировками результат растёт.");
+    }
+    if (kind === "review") {
+      if (!hist.length) return sign("История пока пустая, разбирать нечего.");
+      const up = [], down = [], seen = new Set();
+      for (const it of hist.slice(0, 5).flatMap((h) => h.items || [])) {
+        if (seen.has(it.exId)) continue;
+        seen.add(it.exId);
+        const [a, b] = done(it.exId).map(itemBestE1RM);
+        if (!a || !b) continue;
+        const p = num((a / b - 1) * 100);
+        if (p > 0.5) up.push(`${it.name} +${p}%`);
+        else if (p < -2) down.push(`${it.name} ${p}%`);
+      }
+      return sign(`Последние тренировки против предыдущих (расчётный максимум):\nРастёт: ${up.join(", ") || "пока нет"}.\nПросело: ${down.join(", ") || "ничего"}.\n${down.length ? "Совет: в просевших повторите прошлый вес и доберите повторы." : "Совет: продолжайте в том же режиме."}\n\n${aiWeek()}`);
+    }
+    if (kind === "weights") {
+      // следующая: идущая тренировка, иначе программа, которую дольше всех не делали
+      const last = (p) => hist.find((h) => h.title === p.name)?.date || "";
+      const aw = state.activeWorkout, prog = state.programs.filter((p) => p.exercises.some((id) => done(id).length)).sort((a, b) => last(a).localeCompare(last(b)))[0];
+      const ids = aw?.items.length ? aw.items.map((it) => it.exId) : prog?.exercises || [];
+      const lines = ids.map((id) => {
+        const ex = exById(id), sets = (done(id)[0]?.sets || []).filter((x) => !x.sec && x.reps > 0);
+        if (!ex || !sets.length) return "";
+        const w = Math.max(...sets.map((x) => x.weight || 0)), work = sets.filter((x) => (x.weight || 0) === w);
+        const min = Math.min(...work.map((x) => x.reps));
+        // 12–15 повторов во всех рабочих подходах: вес вверх; иначе +1 повтор
+        const heavier = w > 0 && min >= 12 && min <= 15 && !/гравитрон|с помощью|ассист/i.test(ex.name);
+        const next = heavier ? w + (w < 20 ? 1 : 2.5) : w;
+        return `${ex.name}: ${work.map((x) => `${next}×${heavier ? 8 : x.reps + 1}`).join(", ")}`;
+      }).filter(Boolean);
+      if (!lines.length) return null;
+      return sign(`${aw?.items.length ? "Текущая тренировка" : `Следующая по очереди: «${prog.name}»`}\n${lines.join("\n")}\n\nПравило: 12–15 повторов во всех подходах, тогда вес растёт; иначе +1 повтор.`);
+    }
+    if (kind === "swap") {
+      const used = new Set(state.activeWorkout?.items.map((v) => v.exId));
+      const list = state.exercises.filter((v) => v.muscle === item.muscle && v.id !== item.exId && !used.has(v.id)).sort((a, b) => done(b.id).length - done(a.id).length).slice(0, 3);
+      if (!list.length) return null;
+      return sign(`Замены для «${item.name}» (та же группа мышц, сначала привычные):\n` + list.map((v) => `ЗАМЕНА: ${item.name} | ${v.name}`).join("\n"));
+    }
+    const ready = (p) => {
+      const ms = p.exercises.map((id) => exById(id)?.muscle).filter(Boolean), r = muscleRecoveryData();
+      return ms.length ? ms.reduce((a, m) => a + (r[m]?.pct ?? 100), 0) / ms.length : 0;
+    };
+    const lastDay = (p) => hist.find((h) => h.title === p.name)?.date || "";
+    const best = () => state.programs.map((p) => ({ p, r: ready(p) })).filter((x) => x.r > 0).sort((a, b) => b.r - a.r || lastDay(a.p).localeCompare(lastDay(b.p)))[0];
+    if (kind === "today") {
+      const b = best();
+      if (!b) return null;
+      return sign(`Сегодня лучше «${b.p.name}»: мышцы восстановлены в среднем на ${Math.round(b.r)}%.\n${b.p.exercises.map((id) => exById(id)?.name).filter(Boolean).join(", ")}.${b.r < 60 ? "\nВосстановление низкое, можно взять день отдыха." : ""}`);
+    }
+    if (kind === "history") {
+      const l = hist.flatMap((h) => (h.items || []).filter((x) => x.exId === item.exId && x.sets?.length).map((x) => ({ d: h.date.slice(0, 10), x }))), top = Math.max(0, ...l.map((v) => itemBestE1RM(v.x)));
+      if (!l.length) return sign(`«${item.name}»: записей пока нет.`);
+      return sign(`${item.name}\n${l.slice(0, 3).map((v) => `${dateLabel(v.d)} — ${v.x.sets.map((y) => setShort(y)).join(", ")}`).join("\n")}${top ? `\nРекорд (расчётный максимум): ${num(top)} кг.` : ""}`);
+    }
+    if (kind === "short") {
+      const aw = state.activeWorkout, b = best();
+      const all = (aw?.items.length ? aw.items.map((it) => it.exId) : b?.p.exercises || []).map(exById).filter(Boolean);
+      if (!all.length) return null;
+      // около 8 минут на упражнение; сначала по одному на каждую группу, порядок программы
+      const first = all.filter((e, i) => all.findIndex((v) => v.muscle === e.muscle) === i);
+      const pick = [...first, ...all.filter((e) => !first.includes(e))].slice(0, 4);
+      return sign(`На 30 минут${aw?.items.length ? "" : ` из «${b.p.name}»`}, по 3 подхода:\n` + pick.map((e) => {
+        const sets = (done(e.id)[0]?.sets || []).filter((x) => !x.sec && x.reps > 0).slice(-3);
+        return sets.length ? `${e.name}: ${sets.map((x) => `${x.weight || 0}×${x.reps}`).join(", ")}` : e.name;
+      }).join("\n"));
+    }
+    return null;
+  }
+  // конструктор программ: цель, дни, инвентарь, время
+  const AI_GOALS = { mass: ["Масса", "3–4 подхода по 8–12"], power: ["Сила", "4–5 подходов по 3–6 в первых двух, дальше 3 по 6–8"], cut: ["Похудение", "3 подхода по 12–15, отдых 45–60 с; вес тела снижает в первую очередь дефицит калорий"] };
+  function aiBuild(goal, days, place, min) {
+    const full = [["Ноги", "Грудь", "Спина", "Плечи", "Пресс", "Бицепс"], ["Спина", "Ноги", "Плечи", "Грудь", "Трицепс", "Пресс"], ["Грудь", "Спина", "Ноги", "Бицепс", "Трицепс", "Пресс"]];
+    const upper = ["Грудь", "Спина", "Плечи", "Спина", "Бицепс", "Трицепс"], lower = ["Ноги", "Ноги", "Пресс", "Ноги", "Ноги", "Пресс"];
+    const plan = days === 4 ? [["Верх А", upper], ["Низ А", lower], ["Верх Б", upper], ["Низ Б", lower]]
+      : days === 3 && goal === "mass" ? [["Жимы", ["Грудь", "Плечи", "Грудь", "Трицепс", "Плечи", "Трицепс"]], ["Тяги", ["Спина", "Спина", "Бицепс", "Спина", "Предплечье", "Бицепс"]], ["Ноги", lower]]
+      : full.slice(0, days).map((m, i) => [`Всё тело ${"АБВ"[i]}`, m]);
+    const count = {};
+    for (const it of state.history.flatMap((h) => h.items || [])) count[it.exId] = (count[it.exId] || 0) + 1;
+    // инвентарь в базе не записан, поэтому определяем по названию
+    const fits = (e) => place === "gym" || (/гантел|отжиман|подтяг|планк|скручив|выпад|брусь|свой вес|подъ[её]м ног/i.test(e.name) && !/штанг|тренаж|блок|смит|гравитрон/i.test(e.name));
+    const rank = (e) => (/жим|присед|тяга|подтяг/i.test(e.name) ? 100 : 0) + (goal === "power" && /штанг/i.test(e.name) ? 50 : 0) + Math.min(count[e.id] || 0, 40);
+    const usedAll = new Set();
+    return plan.map(([title, muscles]) => {
+      const day = [];
+      for (const m of muscles.slice(0, { 30: 4, 45: 5, 60: 6 }[min])) {
+        const list = state.exercises.filter((e) => e.muscle === m && fits(e) && !day.includes(e)).sort((a, b) => usedAll.has(a.id) - usedAll.has(b.id) || rank(b) - rank(a));
+        if (list[0]) { day.push(list[0]); usedAll.add(list[0].id); }
+      }
+      return { name: `${AI_GOALS[goal][0]}: ${title}`, list: day.map((e) => e.name) };
+    }).filter((d) => d.list.length);
+  }
+  function aiBuildText(goal, days, place, min) {
+    const plan = aiBuild(goal, days, place, min);
+    if (!plan.length) return "Не нашёл в базе подходящих упражнений.";
+    return `Программа готова: ${AI_GOALS[goal][0].toLowerCase()}, ${days} дн. в неделю, ${min} мин.\nПодходы: ${AI_GOALS[goal][1]}.\n\n` + plan.map((d) => `ПРОГРАММА: ${d.name} | ${d.list.join("; ")}`).join("\n") + "\nСохраните нужные дни кнопками ниже.\n\nПосчитано в приложении, без ИИ.";
+  }
+  // продукт из ответа ИИ в свою базу: значения можно поправить перед сохранением
+  function aiSaveFood(f) {
+    const d = document.createElement("dialog"), labels = ["Калории", "Белки", "Жиры", "Углеводы", "Порция, г"];
+    d.className = "card ai-box";
+    d.innerHTML = `<strong>Запомнить продукт (на 100 г)</strong><label class="small">Название<input data-n value="${esc(f.name)}"></label>` + [...f.v, f.g].map((v, i) => `<label class="small">${labels[i]}<input inputmode="decimal" data-v value="${v}"></label>`).join("") + `<label class="small"><input type="checkbox" data-est> Это оценка блюда, не этикетка</label><div class="small" data-warn></div><button class="btn mt-s" data-ok>Сохранить</button><button class="btn secondary mt-s" data-x>Отмена</button>`;
+    const name = () => d.querySelector("[data-n]").value.trim().slice(0, 60) + (d.querySelector("[data-est]").checked ? " (оценка)" : "");
+    const check = () => {
+      const taken = !!kFoods()[name()];
+      d.querySelector("[data-warn]").textContent = taken ? "Такое название уже есть. Замените значения или впишите другое имя." : "";
+      d.querySelector("[data-ok]").textContent = taken ? "Заменить" : "Сохранить";
+    };
+    d.addEventListener("input", check);
+    d.addEventListener("click", (e) => {
+      e.stopPropagation();
+      if (e.target.closest("[data-ok]")) {
+        const n = name(), v = [...d.querySelectorAll("[data-v]")].map((x) => Math.max(0, parseNum(x.value) || 0));
+        if (!d.querySelector("[data-n]").value.trim()) return;
+        kb.data.hidden = kb.data.hidden.filter((x) => x !== n);
+        kb.data.foods[n] = v;
+        kSave(); d.close(); toast("Продукт сохранён");
+      } else if (e.target.closest("[data-x]")) d.close();
+    });
+    d.addEventListener("close", () => d.remove());
+    document.body.append(d); d.showModal(); check();
+  }
+  // «творог 200 г»: находим продукты в базе; null = пусть отвечает ИИ
+  function aiEat(t) {
+    if (state.settings.kbju === false || t.length > 90 || /\?|сколько|можно|почему|чем |полезн|замен|трениров/i.test(t)) return null;
+    const verb = /^(добавь|добавить|съел[а]?|записать|запиши)\s+/i, asked = verb.test(t);
+    const foods = Object.entries(kFoods()).map(([n, v]) => ({ n, v, s: aiStems(n.replace("(оценка)", "")) })).filter((f) => f.s.length);
+    const out = [];
+    for (const part of t.replace(verb, "").split(/\s+и\s+|,\s+|\+/)) {
+      const m = part.match(/(\d+(?:[.,]\d+)?)\s*(?:грамм[а-я]*|гр|г)(?![а-яё])/i), words = aiStems(part.replace(m?.[0] || "", ""));
+      if (!words.length || (!m && !asked)) return null;
+      // все слова сообщения должны быть в названии; точное название важнее похожих
+      let hit = foods.filter((f) => words.every((w) => f.s.includes(w)));
+      const exact = hit.filter((f) => aiNorm(f.n) === aiNorm(part.replace(m?.[0] || "", "")));
+      if (exact.length) hit = exact;
+      if (!hit.length) return null;
+      out.push(hit.slice(0, 5).map((f) => ({ name: f.n, v: f.v.slice(0, 4), g: m ? aiNum(m[1]) : f.v[4] || 100 })));
+    }
+    return out;
+  }
+  const aiEatText = (list) => "Нашёл в вашей базе. Проверьте граммы и добавьте в дневник.\n" + list.map((f) => `• ${f.name}, ${f.g} г: ${Math.round(f.v[0] * f.g / 100)} ккал`).join("\n") + "\n" + list.map((f) => `КБЖУ: ${f.name} | ${f.v.join(" | ")} | ${f.g}`).join("\n") + "\n\nПосчитано в приложении, без ИИ.";
+  // синонимы и одна опечатка в слове длиной от 5 букв
+  function aiClean(t) {
+    const syn = { "жал": "жим", "жала": "жим", "жму": "жим", "пожму": "жим", "бенч": "жим лежа", "присед": "приседания", "качать": "тренировать", "покачать": "тренировать", "плато": "застой", "треня": "тренировка", "треню": "тренировку", "щас": "сейчас" };
+    const vocab = ["итоги", "неделя", "неделю", "недели", "застой", "разбор", "разбери", "тренировки", "тренировку", "тренировка", "тренировать", "следующий", "следующую", "сегодня", "рекорд", "прошлый", "история", "сколько", "замени", "заменить", "замена", "времени", "минут", "быстрая", "короткая", "осталось", "добрать", "калорий", "калории", "белка", "белок", ...state.exercises.flatMap((e) => aiNorm(e.name).split(" "))].filter((w) => w.length > 4);
+    const near = (a, b) => {
+      if (Math.abs(a.length - b.length) > 1) return false;
+      let i = 0;
+      while (i < a.length && a[i] === b[i]) i++;
+      const x = a.slice(i), y = b.slice(i);
+      // замена, пропуск, лишняя или две переставленные буквы
+      return x.slice(1) === y.slice(1) || x.slice(1) === y || x === y.slice(1) || (x[0] === y[1] && x[1] === y[0] && x.slice(2) === y.slice(2));
+    };
+    return aiNorm(t).replace(/[?!:;]/g, " ").split(" ").filter(Boolean).map((w) => syn[w] || (w.length < 5 || vocab.includes(w) ? w : vocab.find((v) => near(w, v)) || w)).join(" ");
+  }
+  // набранный вопрос: считаем сами только при уверенном совпадении, иначе null и отвечает ИИ
+  function aiIntent(t) {
+    if (t.length > 70) return null;
+    const q = aiClean(t);
+    if (/почему|зачем|как |программ|состав|созда|боль|болит|травм| не (хочу|надо|могу)/.test(q + " ")) return null;
+    const ex = state.exercises.filter((v) => { const n = aiStems(v.name); return n.length && n.every((w) => aiStems(q).includes(w)); }).sort((a, b) => b.name.length - a.name.length)[0];
+    const item = ex && { exId: ex.id, name: ex.name, muscle: ex.muscle };
+    if (/прогноз|когда/.test(q) && item) return ["forecast", { ...item, target: Number(q.match(/(?:^| )(\d{2,3})(?= |$)/)?.[1]) || 0 }];
+    if (/замен/.test(q)) return item ? ["swap", item] : null;
+    if (item) return /прошл|рекорд|истори|сколько/.test(q) && !/стоит|надо|нужно/.test(q) ? ["history", item] : null;
+    const rules = [["trend", /(тренд|динамика|меняется|измен).*вес|вес тела/], ["kbju", /(кбжу|калори|ккал|белк|белок|углевод).*(остал|добрать|добить|доесть)|(остал|добрать|добить|доесть).*(кбжу|калори|ккал|белк|белок|углевод)/], ["week", /итог.*недел|недел.*итог|как прошла недел/], ["stall", /застой|не растет|нет прогресса/], ["review", /(разбор|разбери).*трениров/], ["weights", /(как|сколько).*вес.*(следующ|сегодня|брать|взять)|^веса? на /], ["today", /что (мне )?(сегодня |сейчас )?тренировать|(что|какая) .*тренировк[аиу] сегодня/], ["short", /мало времени|(коротк|быстр).*трениров|трениров.*(на )?(30|полчаса|20) ?мин|на полчаса/]];
+    const hit = rules.find(([, re]) => re.test(q));
+    return hit ? [hit[0]] : null;
+  }
   // кнопки под ответом тренера
   function aiActions(x, i) {
     const done = x.done || {}, btn = (kind, label, extra = "") => done[kind + extra] || (kind === "food" && x.added) ? `<div class="muted small">✓ Готово</div>` : `<button class="btn sm mt-s" data-act="${kind}" data-i="${i}" data-n="${extra}">${label}</button>`;
     let html = "";
+    const more = x.more && !done.more ? `<button class="ai-more" data-act="more" data-i="${i}" style="display:block;margin:6px 0 0 auto;padding:2px 0;background:none;border:0;color:inherit;opacity:.6;font-size:13px">Расширить ответ ›</button>` : "";
     const foods = state.settings.kbju !== false ? aiFoods(x.t) : [];
-    if (foods.length) html += `<div class="ai-food">` + foods.map((f) => `${aiAsked(f.name, x.q) ? "" : `<div class="small">⚠️ Этого нет в вашем сообщении. Чтобы добавить, впишите граммы.</div>`}<div class="small">${esc(f.name)}. На 100 г: ккал ${f.v[0]} · Б ${f.v[1]} · Ж ${f.v[2]} · У ${f.v[3]}</div><input inputmode="decimal" value="${aiAsked(f.name, x.q) ? f.g : 0}" aria-label="Граммы">`).join("") + `<select aria-label="Приём пищи">${K_MEALS.map((n) => `<option${n === kMealNow() ? " selected" : ""}>${n}</option>`).join("")}</select>${btn("food", foods.length > 1 ? "Добавить всё" : "В дневник")}</div>`;
+    if (foods.length) html += `<div class="ai-food">` + foods.map((f, n) => `${aiAsked(f.name, x.q) ? "" : `<div class="small">⚠️ Этого нет в вашем сообщении. Чтобы добавить, впишите граммы.</div>`}<div class="small">${esc(f.name)}. На 100 г: ккал ${f.v[0]} · Б ${f.v[1]} · Ж ${f.v[2]} · У ${f.v[3]}</div><input inputmode="decimal" value="${aiAsked(f.name, x.q) ? f.g : 0}" aria-label="Граммы"><button class="btn secondary sm mt-s" data-act="save" data-i="${i}" data-n="${n}">Запомнить продукт</button>`).join("") + `<select aria-label="Приём пищи">${K_MEALS.map((n) => `<option${n === kMealNow() ? " selected" : ""}>${n}</option>`).join("")}</select>${btn("food", foods.length > 1 ? "Добавить всё" : "В дневник")}</div>`;
     const plan = aiPlan(x.t);
     if (plan.length) html += btn("plan", "Применить в тренировке");
     aiLines(x.t, "ЗАМЕНА").forEach((p, n) => { html += btn("swap", `Заменить на «${esc(p[1] || "")}»`, String(n)); });
     aiLines(x.t, "ПРОГРАММА").forEach((p, n) => { html += `<div class="small"><strong>${esc(p[0])}</strong>: ${esc(p[1] || "")}</div>` + btn("prog", "Сохранить в «Программы»", String(n)); });
-    return html;
+    return html + more;
   }
   function aiRun(x, el) {
     const kind = el.dataset.act, n = Number(el.dataset.n || 0);
@@ -4968,7 +5199,7 @@ function normalize(parsed) {
     d.className = "card ai-box ai-chat";
     d.innerHTML = `<header class="ai-head"><button class="ai-nav" data-x aria-label="Назад">‹</button><div class="ai-who"><strong>ИИ-тренер</strong><small>GigaChat · может ошибаться</small></div><button class="ai-nav ai-trash" data-clear aria-label="Очистить чат"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4.5h6V7M6.5 7l1 12.5h9l1-12.5M10 11v5M14 11v5"/></svg></button></header>
       <div class="ai-log" aria-live="polite"></div>
-      <div class="ai-quick"><button data-menu aria-expanded="false">Быстрые вопросы ▾</button><div class="ai-menu" hidden><button data-q="Разбери мои последние тренировки: что получается и что улучшить.">Разбор тренировок</button><button data-q="Какие веса и повторы взять на следующей тренировке? Дай строки ПЛАН.">Веса на следующий раз</button><button data-kind="swap">Заменить упражнение</button><button data-kind="prog">Программа под цель</button><button data-kind="week">Итоги недели</button><button data-kind="stall">Где застой</button></div></div>
+      <div class="ai-quick"><button data-menu aria-expanded="false">Быстрые вопросы ▾</button><div class="ai-menu" hidden>${state.settings.kbju !== false ? `<button data-kind="kbju">Что осталось по КБЖУ</button>` : ""}<button data-kind="today">Что тренировать сегодня</button><button data-kind="history">История упражнения</button><button data-kind="trend">Тренд веса тела</button><button data-kind="forecast">Прогноз рекорда</button><button data-kind="short">Мало времени (30 мин)</button><button data-kind="review">Разбор тренировок</button><button data-kind="weights">Веса на следующий раз</button><button data-kind="swap">Заменить упражнение</button><button data-kind="prog">Программа под цель</button><button data-kind="week">Итоги недели</button><button data-kind="stall">Где застой</button></div></div>
       <div class="ai-send"><label class="ai-round" aria-label="Фото еды">+<input type="file" accept="image/*" hidden></label><textarea rows="1" placeholder="Сообщение" aria-label="Сообщение"></textarea><button class="ai-round go" data-send aria-label="Отправить">↑</button></div>`;
     document.body.append(d); d.tabIndex = -1; d.showModal(); d.focus();
     document.documentElement.classList.add("ai-page");
@@ -4991,13 +5222,14 @@ function normalize(parsed) {
       const past = log.slice(0, again ? -1 : undefined).slice(-6).map((x) => `${x.me ? "Я" : "Ты"}: ${x.t.slice(0, 400)}`).join("\n");
       busy = true; failed = null;
       if (again) draw(); else push(shown, true);
-      const isProg = /(состав|созда|придума|сделай)[^.?!]*пр[ао]грамм/i.test(question);
-      const isSwap = /замен/i.test(question);
-      const isPlan = !isProg && !isSwap && /(^|[^а-яё])вес(а|ов)?([^а-яё]|$)|рабоч|на следующ|на завтраш/i.test(question);
+      const wide = extra.startsWith("Расчёт приложения");
+      const isProg = !wide && /(состав|созда|придума|сделай)[^.?!]*пр[ао]грамм/i.test(question);
+      const isSwap = !wide && /замен/i.test(question);
+      const isPlan = !wide && !isProg && !isSwap && /(^|[^а-яё])вес(а|ов)?([^а-яё]|$)|рабоч|на следующ|на завтраш/i.test(question);
       if (isPlan && !extra) extra = aiProgram(question) || "Программы пользователя: " + state.programs.map((p) => p.name).join("; ");
       if (isProg && !extra) extra = "Названия бери только из списка: " + state.exercises.map((e) => e.name).join("; ");
       if (!extra && !isPlan && !isProg) extra = aiKnown(question);
-      const rule = isProg ? "На каждый день напиши строку: ПРОГРАММА: название | упражнение; упражнение"
+      const rule = wide ? "Расширь расчёт приложения: объясни почему и дай 2–3 конкретных совета. Если меняешь замену, пиши строкой ЗАМЕНА: старое | новое" : isProg ? "На каждый день напиши строку: ПРОГРАММА: название | упражнение; упражнение"
         : isSwap ? "Каждую замену напиши строкой: ЗАМЕНА: старое | новое"
         : isPlan ? "На каждое упражнение напиши только одну строку вида: Название: вес×повторы, вес×повторы, вес×повторы. Названия не меняй."
         : "Если пишут о еде: названия бери из сообщения и не заменяй другими блюдами. Для обычных продуктов (крупы, мясо, овощи и т. п.) бери средние справочные значения готового блюда и напиши, что именно принял (например, грудка отварная). Не выдумывай цифры только для незнакомых блюд, брендов и комбо: о них спроси. На каждое посчитанное блюдо добавь строку (значения на 100 г): КБЖУ: название | ккал | белки | жиры | углеводы | граммы";
@@ -5021,25 +5253,58 @@ function normalize(parsed) {
         if (!aw?.items.length) { push("Сначала начните тренировку и добавьте упражнения.", false); return; }
         box.insertAdjacentHTML("beforeend", `<div class="ai-msg">Что заменить?${aw.items.map((it, n) => `<br><button class="btn secondary sm mt-s" data-swap="${n}">${esc(it.name)}</button>`).join("")}</div>`);
         box.scrollTop = box.scrollHeight;
-      } else if (kind === "prog") { area.value = "Составь программу тренировок. Цель: "; area.focus(); }
-      else if (kind === "week") ask("Итоги недели", "Подведи итоги недели по этим цифрам и дай один совет.", undefined, aiWeek());
+      } else if (kind === "history" || kind === "forecast") {
+        const list = aw?.items.length ? aw.items : [...new Map(sortedHistory().flatMap((h) => h.items || []).map((it) => [it.exId, it])).values()].slice(0, 8);
+        if (!list.length) { push("История пока пустая.", false); return; }
+        box.insertAdjacentHTML("beforeend", `<div class="ai-msg">Какое упражнение?${list.map((it) => `<br><button class="btn secondary sm mt-s" data-hist="${esc(it.exId)}" data-as="${kind}">${esc(it.name)}</button>`).join("")}</div>`);
+        box.scrollTop = box.scrollHeight;
+      } else if (kind === "prog") buildStep([]);
       else {
-        const l = aiStall();
-        if (l.length) ask("Где у меня застой?", "По этим упражнениям нет роста 3 тренировки. Что изменить в каждом?", undefined, l.join("\n"));
-        else push("Застоя не нашёл: по упражнениям с 4 и более тренировками результат растёт.", false);
+        const title = { trend: "Тренд веса тела", kbju: "Что осталось по КБЖУ", today: "Что тренировать сегодня", short: "Тренировка на 30 минут", week: "Итоги недели", stall: "Где у меня застой?", review: "Разбор тренировок", weights: "Веса на следующий раз" }[kind];
+        const t = aiLocal(kind);
+        if (t) reply(title, t, kind === "weights" ? "Какие веса и повторы взять на следующей тренировке?" : title);
+        else ask(title, "Какие веса и повторы взять на следующей тренировке?");
       }
     };
+    const buildStep = (v) => {
+      const steps = [["Какая цель?", Object.entries(AI_GOALS).map(([k, g]) => [k, g[0]])], ["Сколько дней в неделю?", [[2, "2"], [3, "3"], [4, "4"]]], ["Что есть из инвентаря?", [["gym", "Зал"], ["home", "Гантели и свой вес"]]], ["Сколько времени на тренировку?", [[30, "30 мин"], [45, "45 мин"], [60, "60 мин"]]]];
+      const [title, list] = steps[v.length];
+      box.querySelector("[data-wizard]")?.remove();
+      box.insertAdjacentHTML("beforeend", `<div class="ai-msg" data-wizard>${title}${list.map(([k, n]) => `<br><button class="btn secondary sm mt-s" data-build="${[...v, k].join(",")}">${n}</button>`).join("")}${v.length ? "" : `<br><button class="btn secondary sm mt-s" data-own>Своя цель (ИИ)</button>`}</div>`);
+      box.scrollTop = box.scrollHeight;
+    };
+    const reply = (shown, t, q = shown) => { failed = null; push(shown, true); push(t, false); log[log.length - 1].more = q; aiStore(log); draw(); };
     d.addEventListener("click", async (e) => {
       e.stopPropagation();
       if (e.target.closest("[data-x]")) { leave(); return; }
       if (e.target.closest("[data-clear]") && !busy) { log = []; aiStore(log); draw(); return; }
       const act = e.target.closest("[data-act]");
+      if (act?.dataset.act === "more") {
+        const x = log[Number(act.dataset.i)];
+        if (x && !busy && await ask("Расширить ответ", x.more, undefined, `Расчёт приложения:\n${x.t.slice(0, 1200)}`) && !failed) { (x.done ||= {}).more = true; aiStore(log); draw(); }
+        return;
+      }
+      if (act?.dataset.act === "save") { const f = aiFoods(log[Number(act.dataset.i)]?.t || "")[Number(act.dataset.n)]; if (f) aiSaveFood(f); return; }
       if (act) { const x = log[Number(act.dataset.i)]; if (x) { aiRun(x, act); aiStore(log); draw(); } return; }
       if (e.target.closest("[data-retry]") && failed) { ask(...failed.args); return; }
+      if (e.target.closest("[data-own]")) { box.querySelector("[data-wizard]")?.remove(); area.value = "Составь программу тренировок. Цель: "; area.focus(); return; }
+      const bb = e.target.closest("[data-build]");
+      if (bb) {
+        const [goal, days, place, min] = bb.dataset.build.split(",");
+        if (!min) buildStep(bb.dataset.build.split(","));
+        else reply(`Программа: ${AI_GOALS[goal][0]}, ${days} дн., ${min} мин`, aiBuildText(goal, Number(days), place, Number(min)), `Составь программу тренировок. Цель: ${AI_GOALS[goal][0]}, ${days} раза в неделю`);
+        return;
+      }
+      const pk = e.target.closest("[data-pick]");
+      if (pk) { const f = JSON.parse(pk.dataset.pick); reply(f.name, aiEatText([f])); return; }
+      const hb = e.target.closest("[data-hist]");
+      if (hb) { const ex = exById(hb.dataset.hist), name = ex?.name || hb.textContent; reply(`${hb.dataset.as === "forecast" ? "Прогноз" : "История"}: ${name}`, aiLocal(hb.dataset.as, { exId: hb.dataset.hist, name })); return; }
       const sw = e.target.closest("[data-swap]");
       if (sw) {
         const it = state.activeWorkout?.items[Number(sw.dataset.swap)];
-        if (it) ask(`Замени: ${it.name}`, `Тренажёр занят. Предложи 2–3 замены для «${it.name}», каждую строкой ЗАМЕНА.`, undefined, "Выбирай только из: " + state.exercises.filter((v) => v.muscle === it.muscle && v.name !== it.name).map((v) => v.name).join("; "));
+        const local = it && aiLocal("swap", it);
+        if (local) reply(`Замени: ${it.name}`, local, `Замени упражнение «${it.name}»`);
+        else if (it) ask(`Замени: ${it.name}`, `Тренажёр занят. Предложи 2–3 замены для «${it.name}», каждую строкой ЗАМЕНА.`, undefined, "Выбирай только из: " + state.exercises.filter((v) => v.muscle === it.muscle && v.name !== it.name).map((v) => v.name).join("; "));
         return;
       }
       const menu = d.querySelector(".ai-menu"), toggle = d.querySelector("[data-menu]");
@@ -5048,9 +5313,20 @@ function normalize(parsed) {
       const q = e.target.closest("[data-q]");
       if (q) ask(q.dataset.q, q.dataset.q);
       const k = e.target.closest("[data-kind]");
-      if (k) quick(k.dataset.kind);
+      if (k && !busy) quick(k.dataset.kind);
       const t = area.value.trim();
-      if (e.target.closest("[data-send]") && t && await ask(t, t)) area.value = "";
+      if (!e.target.closest("[data-send]") || !t || busy) return;
+      const found = aiIntent(t), local = found && aiLocal(found[0], found[1]);
+      if (local) { reply(t, local); area.value = ""; }
+      else {
+        const eat = aiEat(t);
+        if (eat && eat.every((h) => h.length === 1)) { reply(t, aiEatText(eat.map((h) => h[0]))); area.value = ""; }
+        else if (eat && eat.length === 1) {
+          push(t, true); area.value = "";
+          box.insertAdjacentHTML("beforeend", `<div class="ai-msg">Какой именно?${eat[0].map((f) => `<br><button class="btn secondary sm mt-s" data-pick="${esc(JSON.stringify(f))}">${esc(f.name)}</button>`).join("")}</div>`);
+          box.scrollTop = box.scrollHeight;
+        } else if (await ask(t, t)) area.value = "";
+      }
     });
     d.querySelector('[type="file"]').onchange = async (e) => {
       const f = e.target.files[0];
