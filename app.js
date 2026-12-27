@@ -4810,18 +4810,62 @@ function normalize(parsed) {
   // v18.34: ИИ-тренер. Настройки лежат отдельно и не попадают в экспорт
   const AI_KEY = "gymtrack_ai";
   const aiCfg = () => { try { return JSON.parse(localStorage.getItem(AI_KEY)) || {}; } catch (_) { return {}; } };
-  const aiSummary = () => sortedHistory().slice(0, 5).map((h) => `${h.date.slice(0, 10)}: ` + (h.items || []).map((it) => `${it.name} ${(it.sets || []).map((x) => setShort(x)).join(", ")}`).join("; ")).join("\n");
+  const aiSummary = (n = 5) => sortedHistory().slice(0, n).map((h) => `${h.date.slice(0, 10)}: ` + (h.items || []).map((it) => `${it.name} ${(it.sets || []).map((x) => setShort(x)).join(", ")}`).join("; ")).join("\n");
   const AI_CHAT = "gymtrack_ai_chat";
   const aiLoad = () => { try { const l = JSON.parse(localStorage.getItem(AI_CHAT)); return Array.isArray(l) ? l : []; } catch (_) { return []; } };
   const aiStore = (l) => { try { localStorage.setItem(AI_CHAT, JSON.stringify(l.slice(-40))); } catch (_) {} };
   // служебные строки ответа превращаются в кнопки
-  const aiLines = (t, tag) => [...String(t).replace(/\*/g, "").matchAll(new RegExp("^\\s*" + tag + ":\\s*(.+)$", "gmi"))].map((m) => m[1].split("|").map((x) => x.trim()));
+  const aiLines = (t, tag) => [...String(t).replace(/\*/g, "").matchAll(new RegExp("^[ \\t]*" + tag + ":[ \\t]*([^\\n]*\\|[^\\n]*)$", "gmi"))].map((m) => m[1].split("|").map((x) => x.trim()));
   const aiNum = (x) => { const m = String(x || "").match(/\d+(?:[.,]\d+)?/); return m ? Number(m[0].replace(",", ".")) : NaN; };
   const aiFoods = (t) => aiLines(t, "КБЖУ").map((p) => ({ name: p[0].slice(0, 60), v: p.slice(1, 5).map(aiNum), g: aiNum(p[5]) || 100 })).filter((f) => f.v.length === 4 && f.v.every(Number.isFinite));
   const aiNorm = (s) => String(s || "").toLowerCase().replace(/ё/g, "е").replace(/[«»"().,-]/g, " ").replace(/\s+/g, " ").trim();
   const aiEx = (n) => { const k = aiNorm(n); return k ? state.exercises.find((e) => aiNorm(e.name) === k) || state.exercises.find((e) => aiNorm(e.name).includes(k)) : null; };
   const aiSets = (h) => (h.items || []).flatMap((it) => it.sets || []);
   const aiAgo = (n) => { const d = new Date(todayISO() + "T12:00:00"); d.setDate(d.getDate() - n); return d.toISOString().slice(0, 10); };
+  function aiPlan(t) {
+    const out = new Map();
+    for (const p of aiLines(t, "ПЛАН")) {
+      const ex = aiEx(p[0]), w = aiNum(p[1]), r = aiNum(p[2]);
+      if (ex && Number.isFinite(r)) out.set(ex.id, { ex, sets: Array.from({ length: Math.max(1, Math.min(10, aiNum(p[3]) || 3)) }, () => [Number.isFinite(w) ? w : 0, r]) });
+    }
+    for (const m of String(t).replace(/\*/g, "").matchAll(/^[ \t]*(?:[-•]|\d+\.)?[ \t]*([^:\n|]+):[ \t]*(\d[^\n]*)$/gm)) {
+      const ex = aiEx(m[1]), sets = [...m[2].matchAll(/(\d+(?:[.,]\d+)?)\s*(?:кг)?\s*[×xх]\s*(\d+)/g)].map((s) => [aiNum(s[1]), Number(s[2])]).slice(0, 10);
+      if (ex && sets.length && !out.has(ex.id)) out.set(ex.id, { ex, sets });
+    }
+    return [...out.values()];
+  }
+  // программа, названная в вопросе, с прошлыми результатами по каждому упражнению
+  function aiProgram(q) {
+    const words = (s) => aiNorm(s).split(/[^a-zа-я]+/).filter((w) => w.length > 3).map((w) => w.slice(0, 4));
+    const asked = words(q);
+    const best = state.programs.map((p) => { const n = words(p.name), hit = n.filter((w) => asked.includes(w)).length; return { p, score: n.length ? hit / n.length : 0 }; }).sort((a, b) => b.score - a.score)[0];
+    if (!best || best.score < 0.5) return "";
+    const past = sortedHistory().flatMap((h) => h.items || []);
+    return `Программа «${best.p.name}». Дай веса только по этим упражнениям и по всем из них:\n` + best.p.exercises.map(exById).filter(Boolean).map((e) => { const l = past.filter((x) => x.exId === e.id && x.sets?.length).slice(0, 3); return `${e.name}: ${l.length ? "последние тренировки (новые первыми): " + l.map((it) => it.sets.map((s) => setShort(s)).join(", ")).join(" / ") : "не делал"}`; }).join("\n");
+  }
+  // подробности добавляются по теме вопроса, самые нужные идут первыми
+  function aiDetails(q) {
+    const out = [], has = (re) => re.test(q);
+    if (has(/ед[аыуе]|съе|ел |ккал|кбжу|калор|белк|жир|углев|завтрак|обед|ужин|перекус|диет|рацион|похуд|суш|масс/i) && state.settings.kbju !== false) {
+      const today = (kb.data.days[todayISO()] || []).map((x) => `${x.meal}: ${x.name}`);
+      const days = Object.keys(kb.data.days).filter((d) => d > aiAgo(8) && d < todayISO() && kb.data.days[d].length);
+      if (today.length) out.push("Сегодня в дневнике: " + today.join("; ").slice(0, 700));
+      if (days.length) out.push(`Среднее за ${days.length} дн. ккал/Б/Ж/У: ${[0, 1, 2, 3].map((i) => Math.round(days.reduce((s, d) => s + kSum(kb.data.days[d], i), 0) / days.length)).join("/")}`);
+    }
+    if (has(/вес тела|похуд|суш|масс|замер|прогресс|талия|обхват|фигур/i)) {
+      const log = [...(state.bodyLog || [])].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 12);
+      if (log.length) out.push("Замеры тела (новые первыми): " + log.map((b) => `${b.date} ${b.type} ${b.value}`).join("; "));
+    }
+    if (has(/программ|праграмм|трениров|план|замен/i) && state.programs.length)
+      out.push("Программы: " + state.programs.map((p) => `${p.name}: ${p.exercises.map((id) => exById(id)?.name).filter(Boolean).join(", ")}`).join(" | ").slice(0, 900));
+    if (has(/рекорд|максим|прогресс|застой|сил|итог|разбор|разбер/i)) {
+      const best = {};
+      for (const it of state.history.flatMap((h) => h.items || [])) best[it.name] = Math.max(best[it.name] || 0, itemBestE1RM(it));
+      const top = Object.entries(best).filter(([, v]) => v > 0).slice(0, 20).map(([n, v]) => `${n} ${Math.round(v)}`);
+      if (top.length) out.push("Расчётный максимум на 1 раз, кг: " + top.join("; "));
+    }
+    return out.join("\n");
+  }
   function aiContext() {
     const out = [];
     if (state.profile.weight) out.push(`Вес тела: ${state.profile.weight} кг`);
@@ -4857,8 +4901,8 @@ function normalize(parsed) {
     let html = "";
     const foods = state.settings.kbju !== false ? aiFoods(x.t) : [];
     if (foods.length) html += `<div class="ai-food">` + foods.map((f) => `<div class="small">${esc(f.name)}. На 100 г: ккал ${f.v[0]} · Б ${f.v[1]} · Ж ${f.v[2]} · У ${f.v[3]}</div><input inputmode="decimal" value="${f.g}" aria-label="Граммы">`).join("") + `<select aria-label="Приём пищи">${K_MEALS.map((n) => `<option${n === kMealNow() ? " selected" : ""}>${n}</option>`).join("")}</select>${btn("food", foods.length > 1 ? "Добавить всё" : "В дневник")}</div>`;
-    const plan = aiLines(x.t, "ПЛАН");
-    if (plan.length) html += plan.map((p) => `<div class="small">${esc(p[0])}: ${esc(p[1] || "")} кг × ${esc(p[2] || "")}, подходов ${esc(p[3] || "3")}</div>`).join("") + btn("plan", "Применить в тренировке");
+    const plan = aiPlan(x.t);
+    if (plan.length) html += btn("plan", "Применить в тренировке");
     aiLines(x.t, "ЗАМЕНА").forEach((p, n) => { html += btn("swap", `Заменить на «${esc(p[1] || "")}»`, String(n)); });
     aiLines(x.t, "ПРОГРАММА").forEach((p, n) => { html += `<div class="small"><strong>${esc(p[0])}</strong>: ${esc(p[1] || "")}</div>` + btn("prog", "Сохранить в «Программы»", String(n)); });
     return html;
@@ -4885,15 +4929,14 @@ function normalize(parsed) {
       // сделанные подходы не теряем: тогда новое упражнение встаёт следом
       if (old.sets.length || old.ss || aw.items.some((it) => it.ss === old.exId)) aw.items.splice(at + 1, 0, makeItem(ex)); else aw.items[at] = makeItem(ex);
     } else {
-      const found = aiLines(x.t, "ПЛАН").map((p) => ({ p, ex: aiEx(p[0]) })).filter((r) => r.ex);
+      const found = aiPlan(x.t);
       if (!found.length) { toast("Упражнения не найдены в базе"); return; }
       if (!state.activeWorkout) startWorkout(null);
       const items = state.activeWorkout.items;
-      for (const { p, ex } of found) {
+      for (const { ex, sets } of found) {
         let it = items.find((v) => v.exId === ex.id);
         if (!it) items.push(it = makeItem(ex));
-        const w = aiNum(p[1]), r = aiNum(p[2]), count = Math.max(1, Math.min(10, aiNum(p[3]) || 3));
-        it.draftSets = Array.from({ length: count }, () => ({ w: Number.isFinite(w) ? String(w) : "", r: Number.isFinite(r) ? String(r) : "" }));
+        it.draftSets = sets.map(([w, r]) => ({ w: String(w), r: String(r) }));
       }
     }
     (x.done ||= {})[kind + (el.dataset.n || "")] = true;
@@ -4919,6 +4962,7 @@ function normalize(parsed) {
       <div class="ai-quick"><button data-menu aria-expanded="false">Быстрые вопросы ▾</button><div class="ai-menu" hidden><button data-q="Разбери мои последние тренировки: что получается и что улучшить.">Разбор тренировок</button><button data-q="Какие веса и повторы взять на следующей тренировке? Дай строки ПЛАН.">Веса на следующий раз</button><button data-kind="swap">Заменить упражнение</button><button data-kind="prog">Программа под цель</button><button data-kind="week">Итоги недели</button><button data-kind="stall">Где застой</button></div></div>
       <div class="ai-send"><label class="ai-round" aria-label="Фото еды">+<input type="file" accept="image/*" hidden></label><textarea rows="1" placeholder="Сообщение" aria-label="Сообщение"></textarea><button class="ai-round go" data-send aria-label="Отправить">↑</button></div>`;
     document.body.append(d); d.tabIndex = -1; d.showModal(); d.focus();
+    document.documentElement.classList.add("ai-page");
     const box = d.querySelector(".ai-log"), area = d.querySelector("textarea");
     // закрытие с анимацией: окно уезжает вправо
     const leave = () => { if (d.classList.contains("leaving")) return; d.classList.add("leaving"); setTimeout(() => d.close(), 240); };
@@ -4938,15 +4982,18 @@ function normalize(parsed) {
       const past = log.slice(0, again ? -1 : undefined).slice(-6).map((x) => `${x.me ? "Я" : "Ты"}: ${x.t.slice(0, 400)}`).join("\n");
       busy = true; failed = null;
       if (again) draw(); else push(shown, true);
-      if (/программ/i.test(question) && !extra) extra = "Названия бери только из списка: " + state.exercises.map((e) => e.name).join("; ");
-      // вопрос и правила идут первыми: функция обрезает длинный текст с конца
-      const full = image ? question : `Ты тренер. Отвечай кратко по-русски.\nВопрос: ${question.slice(0, 1500)}
-Служебные строки добавляй в конце, только если они нужны:
-еда (каждое блюдо отдельной строкой, значения на 100 г) — КБЖУ: название | ккал | белки | жиры | углеводы | граммы
-веса на следующий раз — ПЛАН: упражнение | вес | повторы | подходы
-замена — ЗАМЕНА: старое | новое
-программа (строка на каждый день) — ПРОГРАММА: название | упражнение; упражнение
-${extra}\n${aiContext()}\nПрошлые сообщения:\n${past || "нет"}\nТренировки:\n${aiSummary() || "пока нет"}`;
+      const isProg = /(состав|созда|придума|сделай)[^.?!]*пр[ао]грамм/i.test(question);
+      const isSwap = /замен/i.test(question);
+      const isPlan = !isProg && !isSwap && /(^|[^а-яё])вес(а|ов)?([^а-яё]|$)|рабоч|на следующ|на завтраш/i.test(question);
+      if (isPlan && !extra) extra = aiProgram(question) || "Программы пользователя: " + state.programs.map((p) => p.name).join("; ");
+      if (isProg && !extra) extra = "Названия бери только из списка: " + state.exercises.map((e) => e.name).join("; ");
+      const rule = isProg ? "На каждый день напиши строку: ПРОГРАММА: название | упражнение; упражнение"
+        : isSwap ? "Каждую замену напиши строкой: ЗАМЕНА: старое | новое"
+        : isPlan ? "На каждое упражнение напиши только одну строку вида: Название: вес×повторы, вес×повторы, вес×повторы. Названия не меняй."
+        : "Если пишут о еде, на каждое блюдо добавь строку (значения на 100 г): КБЖУ: название | ккал | белки | жиры | углеводы | граммы";
+      // вопрос, правило и данные идут первыми: функция обрезает длинный текст с конца
+      const full = image ? question : `Ты тренер. Отвечай кратко по-русски, строго на вопрос. В словах возможны опечатки.
+Вопрос: ${question.slice(0, 1500)}\n${rule}\n${extra}\n` + (isPlan || isProg ? `${aiContext()}\n${aiDetails(isProg ? question + " прогресс" : "")}` : `${aiContext()}\n${aiDetails(question)}\nПрошлые сообщения:\n${past || "нет"}\nТренировки:\n${aiSummary(/разбор|разбер|прогресс|трениров/i.test(question) ? 10 : 5) || "пока нет"}`);
       let answer, why = "";
       try {
         const r = await fetch(cfg.url, { method: "POST", headers: { "Content-Type": "application/json", "X-App-Password": cfg.pass || "", ...(cfg.key ? { "X-Giga-Key": cfg.key } : {}) }, body: JSON.stringify({ question: full, image }) });
@@ -5015,11 +5062,13 @@ ${extra}\n${aiContext()}\nПрошлые сообщения:\n${past || "нет"
       if (!vv) return;
       d.style.height = d.style.maxHeight = `${vv.height}px`;
       d.style.top = `${vv.offsetTop}px`; d.style.bottom = "auto";
-      d.classList.toggle("kb-open", window.innerHeight - vv.height > 120);
+      d.classList.toggle("kb-open", document.activeElement === area || window.innerHeight - vv.height > 120);
       box.scrollTop = box.scrollHeight;
     };
     vv?.addEventListener("resize", fit); vv?.addEventListener("scroll", fit);
     area.addEventListener("focus", () => setTimeout(() => { window.scrollTo(0, 0); fit(); }, 300));
+    area.addEventListener("focus", () => d.classList.add("kb-open"));
+    area.addEventListener("blur", () => setTimeout(fit, 100));
     // свайп слева направо закрывает чат
     let start = null;
     d.addEventListener("touchstart", (e) => { e.stopPropagation(); start = e.touches.length === 1 ? e.touches[0] : null; }, { passive: true });
@@ -5034,6 +5083,7 @@ ${extra}\n${aiContext()}\nПрошлые сообщения:\n${past || "нет"
     d.addEventListener("close", () => {
       vv?.removeEventListener("resize", fit); vv?.removeEventListener("scroll", fit);
       d.remove();
+      document.documentElement.classList.remove("ai-page");
       Object.assign(document.body.style, { position: "", top: "", left: "", right: "" });
       window.scrollTo(0, sy);
       setTimeout(() => document.activeElement?.blur(), 0);

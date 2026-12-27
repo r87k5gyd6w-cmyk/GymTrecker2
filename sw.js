@@ -1,5 +1,5 @@
 // GymTrack: запуск из сохранённой копии, обновление в фоне; остальные файлы — сначала сеть
-const CACHE = "gymtrack-v20.0";
+const CACHE = "gymtrack-v20.1";
 // библиотеки сканера: своя копия, которая переживает обновления приложения
 const ZX = "https://cdn.jsdelivr.net/npm/zxing-wasm@3.1.6/dist/";
 const LIBS = [ZX + "iife/reader/index.js", ZX + "reader/zxing_reader.wasm", "https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js"];
@@ -11,7 +11,7 @@ const lib = (url) => caches.open("gt-lib-v1").then(async (c) => {
   return res;
 });
 self.addEventListener("install", (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(["./", "index.html", "app.js?v=20.0"].map((u) => new Request(u, { cache: "reload" })))).then(() => Promise.allSettled(LIBS.map(lib))).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(["./", "index.html", "app.js?v=20.1"].map((u) => new Request(u, { cache: "reload" })))).then(() => Promise.allSettled(LIBS.map(lib))).then(() => self.skipWaiting()));
 });
 self.addEventListener("activate", (e) => e.waitUntil(
   caches.keys()
