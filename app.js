@@ -2439,7 +2439,8 @@ function normalize(parsed) {
       <section class="card">
         <button class="collapse-header${ui.dataOpen ? " open" : ""}" type="button" data-action="collapse" data-data="1"><span class="set-title">Данные</span><span class="chevron">${chev("right")}</span></button>
         <div class="collapse-wrap${ui.dataOpen ? " open" : ""}"><div class="collapse-inner">
-        <button class="btn secondary" data-action="export">Экспорт в JSON</button>
+        <button class="btn mb-s" data-ai>ИИ-тренер</button>
+<button class="btn secondary" data-action="export">Экспорт в JSON</button>
         <button class="btn secondary mt-s" data-action="import">Импорт из JSON</button>
         <input type="file" id="importFile" accept="application/json,.json" hidden />
         <button class="btn danger mt-s" data-action="reset">Сбросить локальные данные</button>
@@ -4773,6 +4774,61 @@ function normalize(parsed) {
   ["pointerup", "pointercancel"].forEach((n) => document.addEventListener(n, lpStop, true));
   document.addEventListener("click", (e) => { if (lpDone && e.target.closest('[data-action="repeat"]')) { lpDone = false; e.stopImmediatePropagation(); e.preventDefault(); } }, true);
   document.addEventListener("contextmenu", (e) => { if (e.target.closest('[data-action="repeat"]')) e.preventDefault(); });
+
+  // v18.34: ИИ-тренер. Настройки лежат отдельно и не попадают в экспорт
+  const AI_KEY = "gymtrack_ai";
+  const aiCfg = () => { try { return JSON.parse(localStorage.getItem(AI_KEY)) || {}; } catch (_) { return {}; } };
+  const aiSummary = () => sortedHistory().slice(0, 5).map((h) => `${h.date.slice(0, 10)}: ` + (h.items || []).map((it) => `${it.name} ${(it.sets || []).map((x) => setShort(x)).join(", ")}`).join("; ")).join("\n");
+  function aiOpen() {
+    const c = aiCfg(), d = document.createElement("dialog");
+    d.className = "card ai-box";
+    d.innerHTML = `<div class="row-between"><strong>ИИ-тренер</strong><button class="icon-btn" data-x aria-label="Закрыть">×</button></div>
+      <details ${c.url ? "" : "open"}><summary>Подключение</summary><input data-c="url" placeholder="Адрес функции (https://…)" value="${esc(c.url || "")}"><input data-c="pass" type="password" placeholder="Пароль функции" value="${esc(c.pass || "")}"><input data-c="key" type="password" placeholder="Свой ключ GigaChat (необязательно)" value="${esc(c.key || "")}"></details>
+      <button class="btn secondary mt-s" data-q="Разбери мои последние тренировки: что получается и что улучшить.">Разобрать тренировки</button>
+      <button class="btn secondary mt-s" data-q="Какие веса и повторы взять на следующей тренировке?">Что поднять в следующий раз</button>
+      <label class="btn secondary mt-s">Фото этикетки или блюда<input type="file" accept="image/*" hidden></label>
+      <textarea rows="2" placeholder="Ваш вопрос"></textarea><button class="btn mt-s" data-send>Спросить</button>
+      <div class="mt-s" data-a style="white-space:pre-wrap" aria-live="polite"></div>
+      <div class="label small">Вопрос, тренировки и фото уходят в GigaChat. ИИ может ошибаться.</div>`;
+    document.body.append(d); d.showModal();
+    const a = d.querySelector("[data-a]");
+    let busy = false;
+    const ask = async (question, image) => {
+      const cfg = aiCfg();
+      if (busy) return;
+      if (!/^https:/.test(cfg.url || "")) { a.textContent = "Сначала укажите адрес функции в «Подключении»."; return; }
+      busy = true; a.textContent = "Думаю…";
+      try {
+        const r = await fetch(cfg.url, { method: "POST", headers: { "Content-Type": "application/json", "X-App-Password": cfg.pass || "", ...(cfg.key ? { "X-Giga-Key": cfg.key } : {}) }, body: JSON.stringify({ question, image }) });
+        const j = await r.json();
+        a.textContent = j.answer || j.error || "Пустой ответ";
+      } catch (_) { a.textContent = "Нет связи с функцией. Проверьте интернет и адрес."; }
+      busy = false;
+    };
+    const train = (q) => `${q}\nОтвечай кратко по-русски.\nТренировки:\n${aiSummary() || "пока нет"}`;
+    d.addEventListener("input", (e) => { const k = e.target.dataset.c; if (k) try { localStorage.setItem(AI_KEY, JSON.stringify({ ...aiCfg(), [k]: e.target.value.trim() })); } catch (_) {} });
+    d.addEventListener("click", (e) => {
+      e.stopPropagation();
+      if (e.target.closest("[data-x]")) d.close();
+      const q = e.target.closest("[data-q]");
+      if (q) ask(train(q.dataset.q));
+      const t = d.querySelector("textarea").value.trim();
+      if (e.target.closest("[data-send]") && t) ask(train(t));
+    });
+    d.querySelector('[type="file"]').onchange = async (e) => {
+      const f = e.target.files[0];
+      if (!f) return;
+      try {
+        const img = await createImageBitmap(f), k = Math.min(1, 1280 / Math.max(img.width, img.height)), cv = document.createElement("canvas");
+        cv.width = img.width * k; cv.height = img.height * k;
+        cv.getContext("2d").drawImage(img, 0, 0, cv.width, cv.height);
+        ask("Если это этикетка, выпиши название и КБЖУ на 100 г. Если блюдо, назови его и примерно оцени КБЖУ на 100 г. Не выдумывай то, чего не видно.", cv.toDataURL("image/jpeg", 0.8).split(",")[1]);
+      } catch (_) { a.textContent = "Не удалось открыть фото."; }
+      e.target.value = "";
+    };
+    d.addEventListener("close", () => d.remove());
+  }
+  document.addEventListener("click", (e) => { if (e.target.closest("[data-ai]")) aiOpen(); });
 
   const baseAddSet = addSet;
   addSet = function (i, k) {
