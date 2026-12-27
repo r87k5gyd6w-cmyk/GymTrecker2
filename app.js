@@ -3886,7 +3886,15 @@ function normalize(parsed) {
 
   const workoutY = () => (ui.scroll.workout && ui.scroll.workout.id === state.activeWorkout?.id ? ui.scroll.workout.y : 0);
 
+  // где пользователь был на странице перед уходом с неё
+  const places = {};
+  const KEEP = ["search", "muscle", "recSearch", "histDate", "calMonth", "metric", "progEx", "setOpen", "dataOpen"];
+
   function setTab(tab) {
+    const leaving = ui.tab !== tab;
+    // выход из вложенной страницы назад к той, откуда вошли
+    const place = leaving && !tabsNow().includes(ui.tab) && tab === parentTab() ? places[tab] : null;
+    if (leaving && SCREENS.includes(tab)) places[ui.tab] = { y: window.scrollY, state: Object.fromEntries(KEEP.map((k) => [k, ui[k]])) };
     if (tab !== "profile") ui.setOpen = ui.dataOpen = false;
     if (!SCREENS.includes(tab)) return;
     stopBarcodeCamera();
@@ -3896,11 +3904,12 @@ function normalize(parsed) {
     if (changed && ui.tab === "workout" && !ui.oneHand && state.activeWorkout) ui.scroll.workout = { id: state.activeWorkout.id, y: window.scrollY };
     if (changed) { ui.oneHand = false; ui.oneId = null; }
     if (changed) Object.assign(ui, { search: "", muscle: "all", recSearch: "", histDate: "", calMonth: "", metric: "score", progEx: null });
+    if (place) Object.assign(ui, place.state);
     ui.tab = tab;
     try { history.replaceState(null, "", "#" + tab); } catch (_) { /* ignore */ }
     render();
     if (changed) { const v = $("view"); v.classList.remove("view-enter"); void v.offsetWidth; v.classList.add("view-enter"); }
-    window.scrollTo(0, tab === "workout" ? workoutY() : 0);
+    window.scrollTo(0, place ? place.y : tab === "workout" ? workoutY() : 0);
   }
 
   function tickTimers() {
@@ -4805,14 +4814,91 @@ function normalize(parsed) {
   const AI_CHAT = "gymtrack_ai_chat";
   const aiLoad = () => { try { const l = JSON.parse(localStorage.getItem(AI_CHAT)); return Array.isArray(l) ? l : []; } catch (_) { return []; } };
   const aiStore = (l) => { try { localStorage.setItem(AI_CHAT, JSON.stringify(l.slice(-40))); } catch (_) {} };
-  // последняя строка ответа «КБЖУ: название | ккал | Б | Ж | У | граммы» превращается в кнопку «В дневник»
-  const aiFood = (text) => {
-    const m = String(text).replace(/\*/g, "").match(/КБЖУ:\s*([^|\n]+)\|([^|\n]+)\|([^|\n]+)\|([^|\n]+)\|([^|\n]+)(?:\|([^\n]+))?/i);
-    if (!m) return null;
-    const num = (x) => { const n = String(x || "").match(/\d+(?:[.,]\d+)?/); return n ? Number(n[0].replace(",", ".")) : NaN; };
-    const v = [m[2], m[3], m[4], m[5]].map(num);
-    return v.every(Number.isFinite) ? { name: m[1].trim().slice(0, 60), v, g: num(m[6]) || 100 } : null;
-  };
+  // служебные строки ответа превращаются в кнопки
+  const aiLines = (t, tag) => [...String(t).replace(/\*/g, "").matchAll(new RegExp("^\\s*" + tag + ":\\s*(.+)$", "gmi"))].map((m) => m[1].split("|").map((x) => x.trim()));
+  const aiNum = (x) => { const m = String(x || "").match(/\d+(?:[.,]\d+)?/); return m ? Number(m[0].replace(",", ".")) : NaN; };
+  const aiFoods = (t) => aiLines(t, "КБЖУ").map((p) => ({ name: p[0].slice(0, 60), v: p.slice(1, 5).map(aiNum), g: aiNum(p[5]) || 100 })).filter((f) => f.v.length === 4 && f.v.every(Number.isFinite));
+  const aiNorm = (s) => String(s || "").toLowerCase().replace(/ё/g, "е").replace(/[«»"().,-]/g, " ").replace(/\s+/g, " ").trim();
+  const aiEx = (n) => { const k = aiNorm(n); return k ? state.exercises.find((e) => aiNorm(e.name) === k) || state.exercises.find((e) => aiNorm(e.name).includes(k)) : null; };
+  const aiSets = (h) => (h.items || []).flatMap((it) => it.sets || []);
+  const aiAgo = (n) => { const d = new Date(todayISO() + "T12:00:00"); d.setDate(d.getDate() - n); return d.toISOString().slice(0, 10); };
+  function aiContext() {
+    const out = [];
+    if (state.profile.weight) out.push(`Вес тела: ${state.profile.weight} кг`);
+    if (state.settings.kbju !== false) {
+      const a = kb.data.days[todayISO()] || [], s = [0, 1, 2, 3].map((i) => Math.round(kSum(a, i)));
+      out.push(`Съедено сегодня ккал/Б/Ж/У: ${s.join("/")}`);
+      if (kb.data.set) { const g = kGoal(todayISO()); out.push(`Цель: ${g.k}/${g.p}/${g.f}/${g.c}`); }
+    }
+    out.push("Восстановление мышц, %: " + Object.values(muscleRecoveryData()).map((m) => `${m.name} ${Math.round(m.pct)}`).join(", "));
+    return out.join("\n");
+  }
+  function aiWeek() {
+    const part = (from, to) => state.history.filter((h) => h.date > aiAgo(from) && h.date <= aiAgo(to));
+    const stat = (l) => `тренировок ${l.length}, подходов ${l.flatMap(aiSets).length}, объём ${Math.round(l.flatMap(aiSets).reduce((s, x) => s + (x.weight || 0) * (x.reps || 0), 0))} кг`;
+    const now = part(7, 0), old = state.history.filter((h) => h.date <= aiAgo(7)), rec = [], mus = {};
+    for (const g of GROUPS) mus[g] = 0;
+    for (const it of now.flatMap((h) => h.items || [])) {
+      if (it.muscle in mus) mus[it.muscle] += (it.sets || []).length;
+      const before = Math.max(0, ...old.flatMap((h) => h.items || []).filter((x) => x.exId === it.exId).map(itemBestE1RM));
+      if (before && itemBestE1RM(it) > before && !rec.includes(it.name)) rec.push(it.name);
+    }
+    const low = Object.entries(mus).sort((a, b) => a[1] - b[1]).slice(0, 3).map(([n, c]) => `${n} (${c})`);
+    return `За 7 дней: ${stat(now)}.\nНеделей раньше: ${stat(part(14, 7))}.\nРекорды: ${rec.join(", ") || "нет"}.\nМеньше всего подходов: ${low.join(", ")}.`;
+  }
+  function aiStall() {
+    const by = {};
+    for (const h of sortedHistory()) for (const it of h.items || []) { const v = itemBestE1RM(it); if (v > 0) (by[it.name] ||= []).push({ v, t: (it.sets || []).map((x) => setShort(x)).join(", ") }); }
+    return Object.entries(by).filter(([, l]) => l.length >= 4 && Math.max(...l.slice(0, 3).map((x) => x.v)) <= Math.max(...l.slice(3).map((x) => x.v))).slice(0, 6).map(([n, l]) => `${n}: ${l.slice(0, 3).map((x) => x.t).join(" / ")}`);
+  }
+  // кнопки под ответом тренера
+  function aiActions(x, i) {
+    const done = x.done || {}, btn = (kind, label, extra = "") => done[kind + extra] || (kind === "food" && x.added) ? `<div class="muted small">✓ Готово</div>` : `<button class="btn sm mt-s" data-act="${kind}" data-i="${i}" data-n="${extra}">${label}</button>`;
+    let html = "";
+    const foods = state.settings.kbju !== false ? aiFoods(x.t) : [];
+    if (foods.length) html += `<div class="ai-food">` + foods.map((f) => `<div class="small">${esc(f.name)}. На 100 г: ккал ${f.v[0]} · Б ${f.v[1]} · Ж ${f.v[2]} · У ${f.v[3]}</div><input inputmode="decimal" value="${f.g}" aria-label="Граммы">`).join("") + `<select aria-label="Приём пищи">${K_MEALS.map((n) => `<option${n === kMealNow() ? " selected" : ""}>${n}</option>`).join("")}</select>${btn("food", foods.length > 1 ? "Добавить всё" : "В дневник")}</div>`;
+    const plan = aiLines(x.t, "ПЛАН");
+    if (plan.length) html += plan.map((p) => `<div class="small">${esc(p[0])}: ${esc(p[1] || "")} кг × ${esc(p[2] || "")}, подходов ${esc(p[3] || "3")}</div>`).join("") + btn("plan", "Применить в тренировке");
+    aiLines(x.t, "ЗАМЕНА").forEach((p, n) => { html += btn("swap", `Заменить на «${esc(p[1] || "")}»`, String(n)); });
+    aiLines(x.t, "ПРОГРАММА").forEach((p, n) => { html += `<div class="small"><strong>${esc(p[0])}</strong>: ${esc(p[1] || "")}</div>` + btn("prog", "Сохранить в «Программы»", String(n)); });
+    return html;
+  }
+  function aiRun(x, el) {
+    const kind = el.dataset.act, n = Number(el.dataset.n || 0);
+    if (kind === "food") {
+      const row = el.parentElement, inputs = row.querySelectorAll("input");
+      const list = aiFoods(x.t).map((f, k) => ({ f, g: parseNum(inputs[k].value) || 0 })).filter((r) => r.g > 0);
+      if (!list.length) return;
+      for (const { f, g } of list) (kb.data.days[todayISO()] ||= []).push({ meal: row.querySelector("select").value, name: `${f.name}, ${g} г`, g: 100, v: f.v.map((v) => Math.round(v * g / 10) / 10), quick: true });
+      kSave();
+    } else if (kind === "prog") {
+      const p = aiLines(x.t, "ПРОГРАММА")[n], ids = [...new Set((p[1] || "").split(";").map((s) => aiEx(s)?.id).filter(Boolean))];
+      if (!ids.length) { toast("Упражнения не найдены в базе"); return; }
+      state.programs.push({ id: uid("p"), name: p[0].slice(0, 60), exercises: ids });
+      const lost = p[1].split(";").filter((s) => s.trim() && !aiEx(s)).length;
+      if (lost) toast(`Не найдено в базе: ${lost}`);
+    } else if (kind === "swap") {
+      const [from, to] = aiLines(x.t, "ЗАМЕНА")[n], aw = state.activeWorkout, ex = aiEx(to);
+      const at = aw ? aw.items.findIndex((it) => aiNorm(it.name) === aiNorm(from)) : -1;
+      if (!ex || at < 0 || aw.items.some((it) => it.exId === ex.id)) { toast("Не получилось заменить"); return; }
+      const old = aw.items[at];
+      // сделанные подходы не теряем: тогда новое упражнение встаёт следом
+      if (old.sets.length || old.ss || aw.items.some((it) => it.ss === old.exId)) aw.items.splice(at + 1, 0, makeItem(ex)); else aw.items[at] = makeItem(ex);
+    } else {
+      const found = aiLines(x.t, "ПЛАН").map((p) => ({ p, ex: aiEx(p[0]) })).filter((r) => r.ex);
+      if (!found.length) { toast("Упражнения не найдены в базе"); return; }
+      if (!state.activeWorkout) startWorkout(null);
+      const items = state.activeWorkout.items;
+      for (const { p, ex } of found) {
+        let it = items.find((v) => v.exId === ex.id);
+        if (!it) items.push(it = makeItem(ex));
+        const w = aiNum(p[1]), r = aiNum(p[2]), count = Math.max(1, Math.min(10, aiNum(p[3]) || 3));
+        it.draftSets = Array.from({ length: count }, () => ({ w: Number.isFinite(w) ? String(w) : "", r: Number.isFinite(r) ? String(r) : "" }));
+      }
+    }
+    (x.done ||= {})[kind + (el.dataset.n || "")] = true;
+    saveState(); render();
+  }
   // только данные подключения, без чата (Профиль → ИИ-тренер)
   function aiSetup() {
     const c = aiCfg(), d = document.createElement("dialog");
@@ -4826,11 +4912,11 @@ function normalize(parsed) {
   function aiOpen() {
     if (document.querySelector(".ai-chat")) return;
     const d = document.createElement("dialog");
-    let log = aiLoad(), busy = false;
+    let log = aiLoad(), busy = false, failed = null;
     d.className = "card ai-box ai-chat";
     d.innerHTML = `<header class="ai-head"><button class="ai-nav" data-x aria-label="Назад">‹</button><div class="ai-who"><strong>ИИ-тренер</strong><small>GigaChat · может ошибаться</small></div><button class="ai-nav ai-trash" data-clear aria-label="Очистить чат"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4.5h6V7M6.5 7l1 12.5h9l1-12.5M10 11v5M14 11v5"/></svg></button></header>
       <div class="ai-log" aria-live="polite"></div>
-      <div class="ai-quick"><button data-menu aria-expanded="false">Быстрые вопросы ▾</button><div class="ai-menu" hidden><button data-q="Разбери мои последние тренировки: что получается и что улучшить.">Разбор тренировок</button><button data-q="Какие веса и повторы взять на следующей тренировке?">Веса на следующий раз</button></div></div>
+      <div class="ai-quick"><button data-menu aria-expanded="false">Быстрые вопросы ▾</button><div class="ai-menu" hidden><button data-q="Разбери мои последние тренировки: что получается и что улучшить.">Разбор тренировок</button><button data-q="Какие веса и повторы взять на следующей тренировке? Дай строки ПЛАН.">Веса на следующий раз</button><button data-kind="swap">Заменить упражнение</button><button data-kind="prog">Программа под цель</button><button data-kind="week">Итоги недели</button><button data-kind="stall">Где застой</button></div></div>
       <div class="ai-send"><label class="ai-round" aria-label="Фото еды">+<input type="file" accept="image/*" hidden></label><textarea rows="1" placeholder="Сообщение" aria-label="Сообщение"></textarea><button class="ai-round go" data-send aria-label="Отправить">↑</button></div>`;
     document.body.append(d); d.tabIndex = -1; d.showModal(); d.focus();
     const box = d.querySelector(".ai-log"), area = d.querySelector("textarea");
@@ -4838,42 +4924,65 @@ function normalize(parsed) {
     const leave = () => { if (d.classList.contains("leaving")) return; d.classList.add("leaving"); setTimeout(() => d.close(), 240); };
     const draw = (fresh) => {
       box.innerHTML = log.map((x, i) => {
-        const f = x.me ? null : aiFood(x.t);
-        const add = f && state.settings.kbju !== false ? (x.added ? `<div class="muted small">✓ Записано в дневник</div>` : `<div class="ai-food"><div class="small">${esc(f.name)}. На 100 г: ккал ${f.v[0]} · Б ${f.v[1]} · Ж ${f.v[2]} · У ${f.v[3]}</div><input inputmode="decimal" value="${f.g}" aria-label="Граммы"><select aria-label="Приём пищи">${K_MEALS.map((n) => `<option${n === kMealNow() ? " selected" : ""}>${n}</option>`).join("")}</select><button class="ai-add" data-add="${i}">В дневник</button></div>`) : "";
-        return `<div class="ai-msg${x.me ? " me" : ""}${fresh && i === log.length - 1 ? " in" : ""}">${esc(x.me ? x.t : x.t.replace(/\*\*|^#+ /gm, "").replace(/^\s*КБЖУ:.*\|.*$/gmi, "").trim())}${add}</div>`;
+        return `<div class="ai-msg${x.me ? " me" : ""}${fresh && i === log.length - 1 ? " in" : ""}">${esc(x.me ? x.t : x.t.replace(/\*\*|^#+ /gm, "").replace(/^\s*(КБЖУ|ПЛАН|ЗАМЕНА|ПРОГРАММА):.*\|.*$/gmi, "").trim())}${x.me ? "" : aiActions(x, i)}</div>`;
       }).join("") || `<p class="muted small">Спросите о тренировках или еде.</p>`;
       if (busy) box.insertAdjacentHTML("beforeend", `<div class="ai-msg wait">Думаю…</div>`);
+      if (failed) box.insertAdjacentHTML("beforeend", `<div class="ai-msg">${esc(failed.why)}<br><button class="btn sm mt-s" data-retry>Повторить</button></div>`);
       box.scrollTop = box.scrollHeight;
     };
     const push = (t, me) => { log.push({ t, me }); log = log.slice(-40); aiStore(log); draw(true); };
-    const ask = async (shown, question, image) => {
+    const ask = async (shown, question, image, extra = "", again = false) => {
       const cfg = aiCfg();
       if (busy) return false;
       if (!/^https:/.test(cfg.url || "")) { push("Подключите тренера: Профиль → «ИИ-тренер».", false); return false; }
-      const past = log.slice(-6).map((x) => `${x.me ? "Я" : "Ты"}: ${x.t.slice(0, 500)}`).join("\n");
-      busy = true; push(shown, true);
-      // вопрос идёт первым: функция обрезает слишком длинный текст с конца
-      const full = image ? question : `Ты тренер. Отвечай кратко по-русски.\nВопрос: ${question.slice(0, 2000)}\nЕсли вопрос о продукте или блюде, добавь последней строкой: КБЖУ: название | ккал | белки | жиры | углеводы | граммы порции (значения на 100 г).\nПрошлые сообщения:\n${past || "нет"}\nТренировки:\n${aiSummary() || "пока нет"}`;
-      let answer;
+      const past = log.slice(0, again ? -1 : undefined).slice(-6).map((x) => `${x.me ? "Я" : "Ты"}: ${x.t.slice(0, 400)}`).join("\n");
+      busy = true; failed = null;
+      if (again) draw(); else push(shown, true);
+      if (/программ/i.test(question) && !extra) extra = "Названия бери только из списка: " + state.exercises.map((e) => e.name).join("; ");
+      // вопрос и правила идут первыми: функция обрезает длинный текст с конца
+      const full = image ? question : `Ты тренер. Отвечай кратко по-русски.\nВопрос: ${question.slice(0, 1500)}
+Служебные строки добавляй в конце, только если они нужны:
+еда (каждое блюдо отдельной строкой, значения на 100 г) — КБЖУ: название | ккал | белки | жиры | углеводы | граммы
+веса на следующий раз — ПЛАН: упражнение | вес | повторы | подходы
+замена — ЗАМЕНА: старое | новое
+программа (строка на каждый день) — ПРОГРАММА: название | упражнение; упражнение
+${extra}\n${aiContext()}\nПрошлые сообщения:\n${past || "нет"}\nТренировки:\n${aiSummary() || "пока нет"}`;
+      let answer, why = "";
       try {
         const r = await fetch(cfg.url, { method: "POST", headers: { "Content-Type": "application/json", "X-App-Password": cfg.pass || "", ...(cfg.key ? { "X-Giga-Key": cfg.key } : {}) }, body: JSON.stringify({ question: full, image }) });
         const j = await r.json();
-        answer = j.answer || j.error || j.errorMessage || "Пустой ответ";
-      } catch (_) { answer = "Нет связи с функцией. Проверьте интернет и адрес."; }
-      busy = false; push(answer, false);
+        answer = r.ok && j.answer;
+        if (!answer) why = j.error || j.errorMessage || "Пустой ответ";
+      } catch (_) { why = "Нет связи с функцией. Проверьте интернет и адрес."; }
+      busy = false;
+      if (answer) push(answer, false); else { failed = { why, args: [shown, question, image, extra, true] }; draw(); }
       return true;
+    };
+    const quick = (kind) => {
+      const aw = state.activeWorkout;
+      if (kind === "swap") {
+        if (!aw?.items.length) { push("Сначала начните тренировку и добавьте упражнения.", false); return; }
+        box.insertAdjacentHTML("beforeend", `<div class="ai-msg">Что заменить?${aw.items.map((it, n) => `<br><button class="btn secondary sm mt-s" data-swap="${n}">${esc(it.name)}</button>`).join("")}</div>`);
+        box.scrollTop = box.scrollHeight;
+      } else if (kind === "prog") { area.value = "Составь программу тренировок. Цель: "; area.focus(); }
+      else if (kind === "week") ask("Итоги недели", "Подведи итоги недели по этим цифрам и дай один совет.", undefined, aiWeek());
+      else {
+        const l = aiStall();
+        if (l.length) ask("Где у меня застой?", "По этим упражнениям нет роста 3 тренировки. Что изменить в каждом?", undefined, l.join("\n"));
+        else push("Застоя не нашёл: по упражнениям с 4 и более тренировками результат растёт.", false);
+      }
     };
     d.addEventListener("click", async (e) => {
       e.stopPropagation();
       if (e.target.closest("[data-x]")) { leave(); return; }
       if (e.target.closest("[data-clear]") && !busy) { log = []; aiStore(log); draw(); return; }
-      const add = e.target.closest("[data-add]");
-      if (add) {
-        const x = log[Number(add.dataset.add)], f = aiFood(x.t), row = add.parentElement;
-        const g = parseNum(row.querySelector("input").value) || 0;
-        if (!f || x.added || g <= 0) return;
-        (kb.data.days[todayISO()] ||= []).push({ meal: row.querySelector("select").value, name: `${f.name}, ${g} г`, g: 100, v: f.v.map((n) => Math.round(n * g / 10) / 10), quick: true });
-        x.added = true; kSave(); aiStore(log); render(); draw();
+      const act = e.target.closest("[data-act]");
+      if (act) { const x = log[Number(act.dataset.i)]; if (x) { aiRun(x, act); aiStore(log); draw(); } return; }
+      if (e.target.closest("[data-retry]") && failed) { ask(...failed.args); return; }
+      const sw = e.target.closest("[data-swap]");
+      if (sw) {
+        const it = state.activeWorkout?.items[Number(sw.dataset.swap)];
+        if (it) ask(`Замени: ${it.name}`, `Тренажёр занят. Предложи 2–3 замены для «${it.name}», каждую строкой ЗАМЕНА.`, undefined, "Выбирай только из: " + state.exercises.filter((v) => v.muscle === it.muscle && v.name !== it.name).map((v) => v.name).join("; "));
         return;
       }
       const menu = d.querySelector(".ai-menu"), toggle = d.querySelector("[data-menu]");
@@ -4881,6 +4990,8 @@ function normalize(parsed) {
       toggle.setAttribute("aria-expanded", String(!menu.hidden));
       const q = e.target.closest("[data-q]");
       if (q) ask(q.dataset.q, q.dataset.q);
+      const k = e.target.closest("[data-kind]");
+      if (k) quick(k.dataset.kind);
       const t = area.value.trim();
       if (e.target.closest("[data-send]") && t && await ask(t, t)) area.value = "";
     });
@@ -4891,7 +5002,8 @@ function normalize(parsed) {
         const img = await createImageBitmap(f), k = Math.min(1, 1280 / Math.max(img.width, img.height)), cv = document.createElement("canvas");
         cv.width = img.width * k; cv.height = img.height * k;
         cv.getContext("2d").drawImage(img, 0, 0, cv.width, cv.height);
-        ask("📷 Фото еды", "Если это этикетка, выпиши название и КБЖУ на 100 г. Если блюдо, назови его и примерно оцени КБЖУ на 100 г и вес порции. Не выдумывай то, чего не видно. Последней строкой напиши строго: КБЖУ: название | ккал | белки | жиры | углеводы | граммы порции", cv.toDataURL("image/jpeg", 0.8).split(",")[1]);
+        const note = area.value.trim(); area.value = "";
+        ask(note ? `📷 ${note}` : "📷 Фото еды", "Если это этикетка, выпиши название и КБЖУ на 100 г. Если это еда, назови каждое блюдо и примерно оцени КБЖУ на 100 г и вес. Не выдумывай то, чего не видно." + (note ? ` Уточнение: ${note}.` : "") + " На каждое блюдо напиши отдельную строку: КБЖУ: название | ккал | белки | жиры | углеводы | граммы", cv.toDataURL("image/jpeg", 0.8).split(",")[1]);
       } catch (_) { push("Не удалось открыть фото.", false); }
       e.target.value = "";
     };
