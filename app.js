@@ -477,11 +477,13 @@ function normalize(parsed) {
   const toastBox = $("toast");
   toastBox.style.touchAction = "none";
   toastBox.addEventListener("pointerdown", (e) => {
-    if (e.target.closest("button") || toastAnim) return;
+    if ((e.target.closest("button") && !toastBox.classList.contains("undo")) || toastAnim) return;
     toastSwipe = { x: e.clientX, y: e.clientY };
-    toastBox.setPointerCapture(e.pointerId);
+    if (!e.target.closest("button")) toastBox.setPointerCapture(e.pointerId);
   });
   toastBox.addEventListener("pointermove", (e) => {
+    // захват только после сдвига: обычное нажатие на «Отменить» остаётся нажатием
+    if (toastSwipe && Math.hypot(e.clientX - toastSwipe.x, e.clientY - toastSwipe.y) > 8 && !toastBox.hasPointerCapture(e.pointerId)) toastBox.setPointerCapture(e.pointerId);
     if (toastSwipe) toastBox.style.translate = `${e.clientX - toastSwipe.x}px ${e.clientY - toastSwipe.y}px`;
   });
   const endToastSwipe = (e) => {
@@ -4891,7 +4893,7 @@ function normalize(parsed) {
   }
   // «таймер 2 минуты», «отдых 90 сек»: секунды или 0, если это не просьба о таймере
   function aiRestSec(t) {
-    const m = String(t).toLowerCase().trim().match(/^(?:(?:поставь|запусти|включи|засеки)\s+)?(?:таймер|отдых)(?:\s+отдыха)?(?:\s+на)?(?:\s+(\d{1,3})\s*(секунд[уы]?|сек|с|минут[уы]?|мин|м)?)?[.!]?$/);
+    const m = String(t).toLowerCase().trim().match(/^(?:(?:поставь|запусти|включи|засеки)\s+)?(?:таймер|отдых)(?:\s+отдыха)?(?:\s+на)?(?:\s+(\d{1,3})\s*(сек[а-я]*|с|мин[а-я]*|м)?)?[.!]?$/);
     if (!m) return 0;
     const n = Number(m[1] || 90);
     return Math.min(3600, m[2]?.startsWith("м") || (!m[2] && n <= 10) ? n * 60 : n);
@@ -4949,7 +4951,7 @@ function normalize(parsed) {
       if (before && itemBestE1RM(it) > before && !rec.includes(it.name)) rec.push(it.name);
     }
     const low = Object.entries(mus).sort((a, b) => a[1] - b[1]).slice(0, 3).map(([n, c]) => `${n} (${c})`);
-    return `За 7 дней: ${stat(now)}.\nНеделей раньше: ${stat(part(14, 7))}.\nРекорды: ${rec.join(", ") || "нет"}.\nМеньше всего подходов: ${low.join(", ")}.`;
+    return `За 7 дней: ${stat(now)}.\nНеделей раньше: ${stat(part(14, 7))}.\nРекорды:${rec.map((x) => `\n- ${x}`).join("") || " нет"}\nМеньше всего подходов:${low.map((x) => `\n- ${x}`).join("")}`;
   }
   function aiStall() {
     const by = {};
@@ -5064,7 +5066,7 @@ function normalize(parsed) {
         if (p > 0.5) up.push(`${it.name} +${p}%`);
         else if (p < -2) down.push(`${it.name} ${p}%`);
       }
-      return sign(`Последние тренировки против предыдущих (расчётный максимум):\nРастёт: ${up.join(", ") || "пока нет"}.\nПросело: ${down.join(", ") || "ничего"}.\n${down.length ? "Совет: в просевших повторите прошлый вес и доберите повторы." : "Совет: продолжайте в том же режиме."}\n\n${aiWeek()}`);
+      return sign(`Последние тренировки против предыдущих (расчётный максимум):\nРастёт:${up.map((x) => `\n- ${x}`).join("") || " пока нет"}\n\nПросело:${down.map((x) => `\n- ${x}`).join("") || " ничего"}\n\n${down.length ? "Совет: в просевших повторите прошлый вес и доберите повторы." : "Совет: продолжайте в том же режиме."}\n\n${aiWeek()}`);
     }
     if (kind === "weights") {
       // следующая: идущая тренировка, иначе программа, которую дольше всех не делали
@@ -5099,7 +5101,7 @@ function normalize(parsed) {
     if (kind === "today") {
       const b = best();
       if (!b) return null;
-      return sign(`Сегодня лучше «${b.p.name}»: мышцы восстановлены в среднем на ${Math.round(b.r)}%.\n${b.p.exercises.map((id) => exById(id)?.name).filter(Boolean).join(", ")}.${b.r < 60 ? "\nВосстановление низкое, можно взять день отдыха." : ""}`);
+      return sign(`Сегодня лучше «${b.p.name}»: мышцы восстановлены в среднем на ${Math.round(b.r)}%.\n${b.p.exercises.map((id) => exById(id)?.name).filter(Boolean).map((x) => `- ${x}`).join("\n")}${b.r < 60 ? "\nВосстановление низкое, можно взять день отдыха." : ""}`);
     }
     if (kind === "history") {
       const l = hist.flatMap((h) => (h.items || []).filter((x) => x.exId === item.exId && x.sets?.length).map((x) => ({ d: h.date.slice(0, 10), x }))), top = Math.max(0, ...l.map((v) => itemBestE1RM(v.x)));
@@ -5370,6 +5372,7 @@ function normalize(parsed) {
         follow && before.length ? "Прошлые сообщения:\n" + before.slice(-6).map((x) => `${x.me ? "Я" : "Ты"}: ${x.t.slice(0, 400)}`).join("\n") : "",
         byEx ? "История упражнения:\n" + byEx : workouts ? "Тренировки:\n" + workouts : "",
       ].filter(Boolean).join("\n");
+      if (!isPlan && !isProg && !isSwap) rule += " Перечни пиши списком: один пункт на строке, начиная с «- ».";
       const full = image ? question : `Ты тренер. Отвечай кратко по-русски, строго на вопрос. В словах возможны опечатки.
 Вопрос: ${question.slice(0, 1500)}\n${rule}\n${extra}\n` + (isPlan || isProg ? `${aiContext({ train: true })}\n${aiDetails(isProg ? question + " прогресс" : "")}` : data);
       let answer, why = "";
@@ -5473,9 +5476,21 @@ function normalize(parsed) {
       if (guarded(t, t)) { area.value = ""; return; }
       const rest = aiRestSec(t);
       if (rest) {
-        clearTimeout(aiRestTimer);
-        aiRestTimer = setTimeout(() => { navigator.vibrate?.(300); toast("Отдых окончен, пора к подходу"); }, rest * 1000);
-        reply(t, `Таймер отдыха: ${clock(rest)}. Не закрывайте приложение, иначе сигнал может не прийти.`); log[log.length - 1].more = ""; aiStore(log); draw(); area.value = ""; return;
+        reply(t, `Таймер отдыха: ${clock(rest)}`); log[log.length - 1].more = ""; aiStore(log); draw();
+        clearInterval(aiRestTimer); d.querySelector("[data-rest]")?.remove();
+        const bar = document.createElement("button"), end = Date.now() + rest * 1000;
+        bar.type = "button"; bar.dataset.rest = "";
+        d.querySelector(".ai-quick").before(bar);
+        const tick = () => {
+          const left = Math.ceil((end - Date.now()) / 1000);
+          bar.textContent = left > 0 ? `Отдых ${clock(left)} · нажмите, чтобы отменить` : "Отдых окончен, пора к подходу";
+          if (left > 0) return;
+          clearInterval(aiRestTimer); navigator.vibrate?.(300);
+          if (!d.isConnected) toast("Отдых окончен, пора к подходу");
+        };
+        bar.onclick = (ev) => { ev.stopPropagation(); clearInterval(aiRestTimer); bar.remove(); };
+        aiRestTimer = setInterval(tick, 500); tick();
+        area.value = ""; return;
       }
       const found = aiIntent(t), local = found && aiLocal(found[0], found[1]);
       if (local) { reply(t, local); area.value = ""; }
