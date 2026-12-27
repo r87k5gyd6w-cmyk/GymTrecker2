@@ -1436,7 +1436,8 @@ function normalize(parsed) {
         <section class="card tappable" data-action="goto" data-tab="history"><div class="label">Последняя тренировка</div><strong>${last ? dateLabel(last.date) : "Пока нет"}</strong><div class="muted small">${last ? esc(last.title) : ""}</div></section>
         <section class="card"><div class="label">Тренировок за месяц</div><div class="value">${monthStats().count}</div></section>
       </div>
-      ${goalsCard}`;
+      ${goalsCard}
+      <section class="card tappable" data-ai role="button" tabindex="0"><div class="row-between"><div class="label">Чат с ИИ-тренером</div><span class="muted small">открыть ${chev("right")}</span></div><p class="muted small">Тренировки, питание и фото еды</p></section>`;
   }
 
   // Недели подряд хотя бы с одной тренировкой; пустая текущая неделя серию не обрывает
@@ -1890,8 +1891,7 @@ function normalize(parsed) {
       ${widget("muscles", "Схема мышц", "карта", "Восстановление и нагрузка по группам мышц")}
       ${widget("body", "Изменения тела", "график", state.bodyLog?.length ? `Записей: ${state.bodyLog.length} · вес ${fmtW(state.profile.weight)} кг` : `Текущий вес: ${fmtW(state.profile.weight)} кг`)}
       ${widget("records", "Рекорды", "все", withRecords ? `Упражнений с рекордами: ${withRecords}` : "Рекордов пока нет")}
-      ${widget("history", "История тренировок", "вся", last ? `${dateLabel(last.date)}, ${esc(last.title)}` : "Пока нет завершённых тренировок")}
-      <section class="card tappable" data-ai role="button" tabindex="0"><div class="row-between"><div class="label">Чат с ИИ-тренером</div><span class="muted small">открыть ${chev("right")}</span></div><p class="muted small">Тренировки, питание и фото еды</p></section>`;
+      ${widget("history", "История тренировок", "вся", last ? `${dateLabel(last.date)}, ${esc(last.title)}` : "Пока нет завершённых тренировок")}`;
   }
 
   /* ----------------------- Экран: История тренировок ----------------------- */
