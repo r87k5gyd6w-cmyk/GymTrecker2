@@ -4796,18 +4796,17 @@ function normalize(parsed) {
     const c = aiCfg(), d = document.createElement("dialog");
     let log = aiLoad(), busy = false;
     d.className = "card ai-box ai-chat";
-    d.innerHTML = `<div class="row-between"><strong>ИИ-тренер</strong><span><button class="k-link" data-clear>Очистить</button> <button class="icon-btn" data-x aria-label="Закрыть">×</button></span></div>
+    d.innerHTML = `<header class="ai-head"><button class="ai-nav" data-x aria-label="Назад">‹</button><div class="ai-who"><span class="ai-ava" aria-hidden="true">ИИ</span><strong>ИИ-тренер</strong><small>GigaChat · может ошибаться</small></div><button class="ai-nav small" data-clear>Очистить</button></header>
       <details ${c.url ? "" : "open"}><summary>Подключение</summary><input data-c="url" placeholder="Адрес функции (https://…)" value="${esc(c.url || "")}"><input data-c="pass" type="password" placeholder="Пароль функции" value="${esc(c.pass || "")}"><input data-c="key" type="password" placeholder="Свой ключ GigaChat (необязательно)" value="${esc(c.key || "")}"></details>
       <div class="ai-log" aria-live="polite"></div>
-      <div class="ai-quick"><button class="btn sm secondary" data-q="Разбери мои последние тренировки: что получается и что улучшить.">Разбор</button><button class="btn sm secondary" data-q="Какие веса и повторы взять на следующей тренировке?">Веса</button><label class="btn sm secondary">Фото еды<input type="file" accept="image/*" hidden></label></div>
-      <div class="ai-send"><textarea rows="1" placeholder="Сообщение"></textarea><button class="btn sm" data-send>➤</button></div>
-      <div class="label small">Сообщения, тренировки и фото уходят в GigaChat. ИИ может ошибаться.</div>`;
+      <div class="ai-quick"><button data-q="Разбери мои последние тренировки: что получается и что улучшить.">Разбор</button><button data-q="Какие веса и повторы взять на следующей тренировке?">Веса</button></div>
+      <div class="ai-send"><label class="ai-round" aria-label="Фото еды">+<input type="file" accept="image/*" hidden></label><textarea rows="1" placeholder="Сообщение" aria-label="Сообщение"></textarea><button class="ai-round go" data-send aria-label="Отправить">↑</button></div>`;
     document.body.append(d); d.showModal();
     const box = d.querySelector(".ai-log"), area = d.querySelector("textarea");
     const draw = () => {
       box.innerHTML = log.map((x, i) => {
         const f = x.me ? null : aiFood(x.t);
-        const add = f && state.settings.kbju !== false ? (x.added ? `<div class="muted small">✓ Записано в дневник</div>` : `<div class="ai-food"><div class="small">${esc(f.name)}. На 100 г: ккал ${f.v[0]} · Б ${f.v[1]} · Ж ${f.v[2]} · У ${f.v[3]}</div><input inputmode="decimal" value="${f.g}" aria-label="Граммы"><select aria-label="Приём пищи">${K_MEALS.map((n) => `<option${n === kMealNow() ? " selected" : ""}>${n}</option>`).join("")}</select><button class="btn sm" data-add="${i}">В дневник</button></div>`) : "";
+        const add = f && state.settings.kbju !== false ? (x.added ? `<div class="muted small">✓ Записано в дневник</div>` : `<div class="ai-food"><div class="small">${esc(f.name)}. На 100 г: ккал ${f.v[0]} · Б ${f.v[1]} · Ж ${f.v[2]} · У ${f.v[3]}</div><input inputmode="decimal" value="${f.g}" aria-label="Граммы"><select aria-label="Приём пищи">${K_MEALS.map((n) => `<option${n === kMealNow() ? " selected" : ""}>${n}</option>`).join("")}</select><button class="ai-add" data-add="${i}">В дневник</button></div>`) : "";
         return `<div class="ai-msg${x.me ? " me" : ""}">${esc(x.t)}${add}</div>`;
       }).join("") || `<p class="muted small">Спросите о тренировках или еде.</p>`;
       if (busy) box.insertAdjacentHTML("beforeend", `<div class="ai-msg">Думаю…</div>`);
