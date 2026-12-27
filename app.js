@@ -4866,6 +4866,15 @@ function normalize(parsed) {
     }
     return out.join("\n");
   }
+  // блюдо из ответа должно быть названо в вопросе, иначе тренер его подменил
+  const aiStems = (s) => aiNorm(s).split(/[^a-zа-я]+/).filter((w) => w.length > 2 && !/^(добав|обед|ужин|завт|пере)/.test(w)).map((w) => w.slice(0, 3));
+  const aiAsked = (name, q) => !q || aiStems(name).some((w) => aiStems(q).includes(w));
+  // продукты из вашей базы, названные в вопросе
+  function aiKnown(q) {
+    const asked = aiStems(q);
+    const hit = Object.entries(kFoods()).filter(([n]) => { const s = aiStems(n); return s.length && s.every((w) => asked.includes(w)); }).slice(0, 8);
+    return hit.length ? "Значения из базы на 100 г (используй только их): " + hit.map(([n, v]) => `${n} ${v.slice(0, 4).join("/")}`).join("; ") : "";
+  }
   function aiContext() {
     const out = [];
     if (state.profile.weight) out.push(`Вес тела: ${state.profile.weight} кг`);
@@ -4900,7 +4909,7 @@ function normalize(parsed) {
     const done = x.done || {}, btn = (kind, label, extra = "") => done[kind + extra] || (kind === "food" && x.added) ? `<div class="muted small">✓ Готово</div>` : `<button class="btn sm mt-s" data-act="${kind}" data-i="${i}" data-n="${extra}">${label}</button>`;
     let html = "";
     const foods = state.settings.kbju !== false ? aiFoods(x.t) : [];
-    if (foods.length) html += `<div class="ai-food">` + foods.map((f) => `<div class="small">${esc(f.name)}. На 100 г: ккал ${f.v[0]} · Б ${f.v[1]} · Ж ${f.v[2]} · У ${f.v[3]}</div><input inputmode="decimal" value="${f.g}" aria-label="Граммы">`).join("") + `<select aria-label="Приём пищи">${K_MEALS.map((n) => `<option${n === kMealNow() ? " selected" : ""}>${n}</option>`).join("")}</select>${btn("food", foods.length > 1 ? "Добавить всё" : "В дневник")}</div>`;
+    if (foods.length) html += `<div class="ai-food">` + foods.map((f) => `${aiAsked(f.name, x.q) ? "" : `<div class="small">⚠️ Этого нет в вашем сообщении. Чтобы добавить, впишите граммы.</div>`}<div class="small">${esc(f.name)}. На 100 г: ккал ${f.v[0]} · Б ${f.v[1]} · Ж ${f.v[2]} · У ${f.v[3]}</div><input inputmode="decimal" value="${aiAsked(f.name, x.q) ? f.g : 0}" aria-label="Граммы">`).join("") + `<select aria-label="Приём пищи">${K_MEALS.map((n) => `<option${n === kMealNow() ? " selected" : ""}>${n}</option>`).join("")}</select>${btn("food", foods.length > 1 ? "Добавить всё" : "В дневник")}</div>`;
     const plan = aiPlan(x.t);
     if (plan.length) html += btn("plan", "Применить в тренировке");
     aiLines(x.t, "ЗАМЕНА").forEach((p, n) => { html += btn("swap", `Заменить на «${esc(p[1] || "")}»`, String(n)); });
@@ -4987,10 +4996,11 @@ function normalize(parsed) {
       const isPlan = !isProg && !isSwap && /(^|[^а-яё])вес(а|ов)?([^а-яё]|$)|рабоч|на следующ|на завтраш/i.test(question);
       if (isPlan && !extra) extra = aiProgram(question) || "Программы пользователя: " + state.programs.map((p) => p.name).join("; ");
       if (isProg && !extra) extra = "Названия бери только из списка: " + state.exercises.map((e) => e.name).join("; ");
+      if (!extra && !isPlan && !isProg) extra = aiKnown(question);
       const rule = isProg ? "На каждый день напиши строку: ПРОГРАММА: название | упражнение; упражнение"
         : isSwap ? "Каждую замену напиши строкой: ЗАМЕНА: старое | новое"
         : isPlan ? "На каждое упражнение напиши только одну строку вида: Название: вес×повторы, вес×повторы, вес×повторы. Названия не меняй."
-        : "Если пишут о еде, на каждое блюдо добавь строку (значения на 100 г): КБЖУ: название | ккал | белки | жиры | углеводы | граммы";
+        : "Если пишут о еде: названия бери из сообщения и не заменяй другими блюдами. Если не знаешь блюдо или состав комбо, не выдумывай цифры, а спроси. Иначе на каждое блюдо добавь строку (значения на 100 г): КБЖУ: название | ккал | белки | жиры | углеводы | граммы";
       // вопрос, правило и данные идут первыми: функция обрезает длинный текст с конца
       const full = image ? question : `Ты тренер. Отвечай кратко по-русски, строго на вопрос. В словах возможны опечатки.
 Вопрос: ${question.slice(0, 1500)}\n${rule}\n${extra}\n` + (isPlan || isProg ? `${aiContext()}\n${aiDetails(isProg ? question + " прогресс" : "")}` : `${aiContext()}\n${aiDetails(question)}\nПрошлые сообщения:\n${past || "нет"}\nТренировки:\n${aiSummary(/разбор|разбер|прогресс|трениров/i.test(question) ? 10 : 5) || "пока нет"}`);
@@ -5002,7 +5012,7 @@ function normalize(parsed) {
         if (!answer) why = j.error || j.errorMessage || "Пустой ответ";
       } catch (_) { why = "Нет связи с функцией. Проверьте интернет и адрес."; }
       busy = false;
-      if (answer) push(answer, false); else { failed = { why, args: [shown, question, image, extra, true] }; draw(); }
+      if (answer) { push(answer, false); if (!image) { log[log.length - 1].q = question; aiStore(log); draw(); } } else { failed = { why, args: [shown, question, image, extra, true] }; draw(); }
       return true;
     };
     const quick = (kind) => {
