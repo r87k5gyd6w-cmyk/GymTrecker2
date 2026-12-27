@@ -958,6 +958,14 @@ function normalize(parsed) {
     const prog = state.programs.find((p) => p.id === programId);
     const items = (prog ? prog.exercises : []).map((id) => exById(id)).filter(Boolean).map((ex, n) => ({ ...makeItem(ex), collapsed: n > 0, draftSets: Array.from({ length: Math.min(20, Math.max(1, parseInt(planOf(prog, ex.id).s, 10) || 3)) }, () => ({ w: "", r: "" })) }));
     state.activeWorkout = { id: uid("w"), title: prog ? prog.name : "Свободная тренировка", startedAt: Date.now(), lastSetAt: null, items };
+    for (let n = 0; n < items.length - 1; n++) {
+      const p = planOf(prog, items[n].exId);
+      if (!p.ss) continue;
+      items[n].ss = items[n + 1].exId;
+      items[n].collapsed = items[n + 1].collapsed = n > 0;
+      items[n + 1].draftSets = ssRows(items[n].draftSets.length);
+      n++;
+    }
     ui.drafts = {};
     ui.oneHand = false;
     ui.oneId = null;
@@ -1210,7 +1218,34 @@ function normalize(parsed) {
   // выполнено: есть подходы и не осталось незаписанных строк
   const exDone = (it) => it.sets.length > 0 && !it.draftSets?.length;
 
+  // v18.33: суперсет по кругам (ss — id второго упражнения пары)
+  const ssRows = (n) => Array.from({ length: n }, () => ({ w: "", r: "" }));
+  function renderSuper(a, b, i, j) {
+    const pair = [[a, i, "1"], [b, j, "2"]];
+    const names = `${esc(a.name)} + ${esc(b.name)}`;
+    const head = `<div class="ex-actions"><button class="icon-btn" data-action="remove-item" data-i="${i}" aria-label="Убрать первое упражнение">×</button><button class="icon-btn" data-action="fold" data-i="${i}" aria-expanded="${!a.collapsed}" aria-label="Свернуть или развернуть">${chev(a.collapsed ? "right" : "down")}</button></div>`;
+    const n = Math.max(...pair.map(([x]) => x.sets.length + (x.draftSets ||= []).length));
+    let body = "";
+    for (let c = 0; c < n; c++) {
+      body += `<div class="mt-s"><strong>Круг ${c + 1}</strong>`;
+      for (const [x, xi, tag] of pair) {
+        const t = typeOf(x), set = x.sets[c], k = c - x.sets.length, d = x.draftSets[k];
+        if (set) body += `<div class="set-row" data-key="set-${set.at}"><span class="set-n">${tag}</span><span>${setShort(set, t === "bodyweight")}</span><span></span><button class="icon-btn" data-action="del-set" data-i="${xi}" data-j="${c}" aria-label="Очистить подход">×</button></div>`;
+        else if (d) body += `<div class="set-row-edit" data-key="draft-${rowKey(d)}"><span class="set-n">${tag}</span><input type="text" inputmode="decimal" placeholder="${t === "weight" ? "кг" : "+ кг"}" value="${esc(d.w)}" data-draft="w" data-i="${xi}" data-k="${k}" aria-label="Вес, ${esc(x.name)}" /><input type="text" inputmode="numeric" placeholder="${t === "time" ? "сек" : "повт."}" value="${esc(d.r)}" data-draft="r" data-i="${xi}" data-k="${k}" aria-label="Повторы, ${esc(x.name)}" /><button class="icon-btn" data-action="del-draft" data-i="${xi}" data-k="${k}" aria-label="Очистить или убрать строку">×</button></div>`;
+      }
+      body += `</div>`;
+    }
+    const [next, ni] = a.sets.length <= b.sets.length ? pair[0] : pair[1];
+    const last = lastSet(next);
+    const top = `<div class="row-between"><div style="min-width:0"><strong>${exDone(a) && exDone(b) ? "✓ " : ""}${names}</strong><div class="label small" style="margin:4px 0 0">1 — ${esc(a.name)}, 2 — ${esc(b.name)}</div></div>${head}</div>`;
+    return `<section class="card" data-key="ex-${esc(a.exId)}"${a.collapsed ? ' data-folded="1"' : ""}>${top}${a.collapsed ? "" : `${body}<div class="set-actions mt-s"><button class="btn secondary sm" data-action="add-round" data-i="${i}" data-j="${j}">+ Круг</button>${last ? `<button class="btn secondary sm" data-action="repeat" data-i="${ni}">Повторить ${esc(setShort(last, typeOf(next) === "bodyweight"))}</button>` : ""}</div>`}</section>`;
+  }
+
   function renderItem(it, i) {
+    const all = state.activeWorkout.items;
+    if (all.some((x) => x !== it && x.ss === it.exId)) return "";
+    const mate = it.ss ? all.findIndex((x) => x.exId === it.ss) : -1;
+    if (mate >= 0) return renderSuper(it, all[mate], i, mate);
     const isBody = typeOf(it) === "bodyweight";
     const isTime = typeOf(it) === "time";
     const fold = `<button class="icon-btn" data-action="fold" data-i="${i}" aria-expanded="${!it.collapsed}" aria-label="${it.collapsed ? "Развернуть" : "Свернуть"}">${chev(it.collapsed ? "right" : "down")}</button>`;
@@ -3938,6 +3973,7 @@ function normalize(parsed) {
         break;
       }
       case "add-set": addSet(i, Number(el.dataset.k)); break;
+      case "add-round": [i, Number(el.dataset.j)].forEach((n) => (state.activeWorkout.items[n].draftSets ||= []).push({ w: "", r: "" })); saveState(); render(); break;
       case "add-draft": state.activeWorkout.items[i].draftSets.push({ w: "", r: "" }); saveState(); render(); break;
       case "del-draft": {
         const row = state.activeWorkout.items[i].draftSets[Number(el.dataset.k)];
@@ -4630,6 +4666,12 @@ function normalize(parsed) {
   const baseRender = render;
   render = function () {
     const opened = shownTab !== ui.tab;
+    // второе упражнение пары всегда идёт сразу за первым, в том числе после перетаскивания
+    const list = state.activeWorkout?.items || [];
+    list.filter((x) => x.ss).forEach((a) => {
+      const j = list.findIndex((x) => x.exId === a.ss);
+      if (j >= 0 && j !== list.indexOf(a) + 1) { const [b] = list.splice(j, 1); list.splice(list.indexOf(a) + 1, 0, b); }
+    });
     baseRender();
     shownTab = ui.tab;
     backupToast();
@@ -4654,6 +4696,14 @@ function normalize(parsed) {
         const label = () => { const v = planOf(prog, id); btnPlan.firstChild.textContent = v.s || v.r ? `Ввод подходов: ${v.s || "—"} × ${v.r || "—"}` : "Ввод подходов"; };
         label();
         btnPlan.onclick = () => btnPlan.setAttribute("aria-expanded", !acc.classList.toggle("closed"));
+        const rounds = acc.querySelector(".plan-edit");
+        rounds.insertAdjacentHTML("beforeend", `<button class="btn secondary sm" data-ss></button><button class="btn secondary sm" data-plus>+ Круг</button>`);
+        const ssBtn = rounds.querySelector("[data-ss]"), plus = rounds.querySelector("[data-plus]"), sIn = rounds.querySelector('[data-k="s"]');
+        const paint = () => { const on = !!planOf(prog, id).ss; ssBtn.textContent = on ? "✓ Суперсет со следующим" : "Суперсет со следующим"; plus.hidden = !on; sIn.parentElement.firstChild.textContent = on ? "Круги" : "Подходы"; };
+        const put = (k, v) => { (prog.plan ||= {})[id] = { ...planOf(prog, id), [k]: v }; saveState(); label(); paint(); };
+        ssBtn.onclick = () => put("ss", !planOf(prog, id).ss);
+        plus.onclick = () => { sIn.value = String(Math.min(20, (parseInt(sIn.value, 10) || 3) + 1)); put("s", sIn.value); };
+        paint();
         acc.oninput = (ev) => { (prog.plan ||= {})[id] = { ...planOf(prog, id), [ev.target.dataset.k]: ev.target.value.trim() }; saveState(); label(); };
       });
     }
@@ -4700,6 +4750,29 @@ function normalize(parsed) {
   }
 
   document.addEventListener("visibilitychange", () => { if (!document.hidden) backupToast(); });
+
+  // v18.32: долгое нажатие на «Повторить» подставляет только вес
+  let lpTimer = 0, lpDone = false, lpXY;
+  const lpStop = () => clearTimeout(lpTimer);
+  document.addEventListener("pointerdown", (e) => {
+    lpStop(); lpDone = false;
+    const b = e.target.closest('.set-actions [data-action="repeat"]');
+    if (!b) return;
+    lpXY = [e.clientX, e.clientY];
+    lpTimer = setTimeout(() => {
+      const it = state.activeWorkout?.items[Number(b.dataset.i)], src = it && lastSet(it);
+      if (!src) return;
+      lpDone = true;
+      const rows = (it.draftSets ||= []), w = String(src.weight || "");
+      const row = rows.find((d) => !d.w && !d.r);
+      if (row) row.w = w; else rows.push({ w, r: "" });
+      saveState(); render();
+    }, 500);
+  }, true);
+  document.addEventListener("pointermove", (e) => { if (lpXY && Math.hypot(e.clientX - lpXY[0], e.clientY - lpXY[1]) > 10) lpStop(); }, true);
+  ["pointerup", "pointercancel"].forEach((n) => document.addEventListener(n, lpStop, true));
+  document.addEventListener("click", (e) => { if (lpDone && e.target.closest('[data-action="repeat"]')) { lpDone = false; e.stopImmediatePropagation(); e.preventDefault(); } }, true);
+  document.addEventListener("contextmenu", (e) => { if (e.target.closest('[data-action="repeat"]')) e.preventDefault(); });
 
   const baseAddSet = addSet;
   addSet = function (i, k) {
