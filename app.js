@@ -1436,8 +1436,7 @@ function normalize(parsed) {
         <section class="card tappable" data-action="goto" data-tab="history"><div class="label">Последняя тренировка</div><strong>${last ? dateLabel(last.date) : "Пока нет"}</strong><div class="muted small">${last ? esc(last.title) : ""}</div></section>
         <section class="card"><div class="label">Тренировок за месяц</div><div class="value">${monthStats().count}</div></section>
       </div>
-      ${goalsCard}
-      <section class="card tappable" data-ai role="button" tabindex="0"><div class="row-between"><div class="label">Чат с ИИ-тренером</div><span class="muted small">открыть ${chev("right")}</span></div><p class="muted small">Тренировки, питание и фото еды</p></section>`;
+      ${goalsCard}`;
   }
 
   // Недели подряд хотя бы с одной тренировкой; пустая текущая неделя серию не обрывает
@@ -2416,17 +2415,29 @@ function normalize(parsed) {
 
   function renderProfile() {
     const lib = (tab, title, text) => `<section class="card tappable" data-action="goto" data-tab="${tab}"><div class="row-between"><div class="h2">${title}</div><span class="muted small">все ${chev("right")}</span></div><div class="muted small">${text}</div></section>`;
-    return profileBody(lib("programs", "Упражнения", `Всего: ${state.exercises.length}`) + (state.settings.kbju === false ? "" : lib("foods", "Продукты", `Всего: ${Object.keys(kFoods()).length}`))) + `<p class="muted small" style="text-align:center">v${APP_VER} | 26.12.26</p>`;
+    return profileBody(lib("programs", "Упражнения", `Всего: ${state.exercises.length}`) + (state.settings.kbju === false ? "" : lib("foods", "Продукты", `Всего: ${Object.keys(kFoods()).length}`))) + `<p class="muted small" style="text-align:center">v${APP_VER} | 27.12.26</p>`;
   }
 
   function profileBody(libs) {
     let open = false;
     open = !!ui.setOpen;
     const o = open ? " open" : "";
+    const po = ui.paramOpen ? " open" : "", g = kb.data.goal, t = kb.data.set ? kGoal() : null;
+    const sel = (id, label, opts, cur) => `<label class="field-label" for="${id}">${label}</label><select id="${id}">${opts.map(([v, n]) => `<option value="${v}"${String(v) === String(cur) ? " selected" : ""}>${n}</option>`).join("")}</select>`;
+    const goal = state.settings.kbju === false ? "" : `<div id="pfGoal">
+        ${sel("kSex", "Пол", [[5, "Мужской"], [-161, "Женский"]], g.sex)}${kField("kAge", "Возраст", g.age, "numeric")}${kField("kH", "Рост, см", g.h)}
+        ${sel("kAct", "Активность", [[1.2, "Сидячая"], [1.375, "Лёгкая"], [1.55, "Средняя"], [1.725, "Высокая"], [1.9, "Экстремальная"]], g.act)}
+        ${sel("kAim", "Цель", [["cut", "Похудение"], ["keep", "Поддержание"], ["bulk", "Набор массы"]], g.aim)}
+        <div id="kDefBox"${g.aim === "cut" ? "" : " hidden"}>${sel("kDef", "Дефицит калорий", [[10, "10%"], [15, "15%"], [20, "20%"], [25, "25%"]], g.def)}</div>
+        ${sel("kTrain", "Бонус ккал +250 в дни тренировок", [[0, "Выключено"], [1, "Включено"]], g.train ? 1 : 0)}
+        <p id="kPreview" class="small">${t ? `ккал ${t.k} · Б ${t.p} · Ж ${t.f} · У ${t.c}` : "Заполните возраст, рост и вес"}</p></div>`;
     return `<section class="card">
-        <div class="label">Параметры</div>
-        <label class="field-label" for="pfWeight">Вес тела, кг</label>
-        <input id="pfWeight" type="text" inputmode="decimal" step="0.1" value="${esc(state.profile.weight)}" data-profile="weight" />
+        <button class="collapse-header${po}" type="button" data-action="collapse" data-param="1"><span class="set-title">Параметры</span><span class="chevron">${chev("right")}</span></button>
+        <div class="collapse-wrap${po}"><div class="collapse-inner">
+        <label class="field-label" for="kW">Вес тела, кг</label>
+        <input id="kW" type="text" inputmode="decimal" step="0.1" value="${esc(state.profile.weight)}" data-profile="weight" />
+        ${goal}
+        </div></div>
       </section>
       ${libs}
       <section class="card">
@@ -2440,8 +2451,8 @@ function normalize(parsed) {
       <section class="card">
         <button class="collapse-header${ui.dataOpen ? " open" : ""}" type="button" data-action="collapse" data-data="1"><span class="set-title">Данные</span><span class="chevron">${chev("right")}</span></button>
         <div class="collapse-wrap${ui.dataOpen ? " open" : ""}"><div class="collapse-inner">
-        <button class="btn mb-s" data-ai>ИИ-тренер</button>
-<button class="btn secondary" data-action="export">Экспорт в JSON</button>
+        <button class="btn" data-ai-setup>ИИ-тренер</button>
+<button class="btn secondary mt-s" data-action="export">Экспорт в JSON</button>
         <button class="btn secondary mt-s" data-action="import">Импорт из JSON</button>
         <input type="file" id="importFile" accept="application/json,.json" hidden />
         <button class="btn danger mt-s" data-action="reset">Сбросить локальные данные</button>
@@ -3821,6 +3832,16 @@ function normalize(parsed) {
     }
   });
 
+  // нормы КБЖУ в «Профиль → Параметры» сохраняются сразу
+  document.addEventListener("change", (e) => {
+    if (!e.target.closest("#pfGoal")) return;
+    kPreview();
+    const d = kRead(), w = parseNum($("kW").value);
+    if (!(d.age > 0 && d.h > 0 && w > 0)) return;
+    kb.data.goal = d; kb.data.set = true; state.profile.weight = w;
+    kSave(); saveState();
+  });
+
   function render() {
     if (ui.tab !== filterTab) { resetFilters(); filterTab = ui.tab; }
     const moving = ui.tab === "workout" && drawnTab === "workout" && !!state.activeWorkout && !ui.oneHand && !still();
@@ -4004,6 +4025,7 @@ function normalize(parsed) {
         if (el.closest("[data-picker]") && !state.activeWorkout) ui.progOpen = open;
         if (el.dataset.set) ui.setOpen = open;
         if (el.dataset.data) ui.dataOpen = open;
+        if (el.dataset.param) ui.paramOpen = open;
         if (el.dataset.progs) { try { localStorage.setItem("gymtrack-programs-open", open ? "1" : "0"); } catch (_) {} }
         if (el.dataset.goals) { ui.goalsOpen = open; }
         if (el.dataset.tips) ui.tipsOpen = open;
@@ -4791,32 +4813,43 @@ function normalize(parsed) {
     const v = [m[2], m[3], m[4], m[5]].map(num);
     return v.every(Number.isFinite) ? { name: m[1].trim().slice(0, 60), v, g: num(m[6]) || 100 } : null;
   };
+  // только данные подключения, без чата (Профиль → ИИ-тренер)
+  function aiSetup() {
+    const c = aiCfg(), d = document.createElement("dialog");
+    d.className = "card ai-box";
+    d.innerHTML = `<div class="row-between"><strong>ИИ-тренер: подключение</strong><button class="icon-btn" data-x aria-label="Закрыть">×</button></div><input data-c="url" placeholder="Адрес функции (https://…)" value="${esc(c.url || "")}"><input data-c="pass" type="password" placeholder="Пароль функции" value="${esc(c.pass || "")}"><input data-c="key" type="password" placeholder="Свой ключ GigaChat (необязательно)" value="${esc(c.key || "")}"><p class="muted small">Сохраняется на этом устройстве.</p>`;
+    d.addEventListener("input", (e) => { const k = e.target.dataset.c; if (k) try { localStorage.setItem(AI_KEY, JSON.stringify({ ...aiCfg(), [k]: e.target.value.trim() })); } catch (_) {} });
+    d.addEventListener("click", (e) => { e.stopPropagation(); if (e.target.closest("[data-x]")) d.close(); });
+    d.addEventListener("close", () => { d.remove(); setTimeout(() => document.activeElement?.blur(), 0); });
+    document.body.append(d); d.showModal();
+  }
   function aiOpen() {
     if (document.querySelector(".ai-chat")) return;
-    const c = aiCfg(), d = document.createElement("dialog");
+    const d = document.createElement("dialog");
     let log = aiLoad(), busy = false;
     d.className = "card ai-box ai-chat";
-    d.innerHTML = `<header class="ai-head"><button class="ai-nav" data-x aria-label="Назад">‹</button><div class="ai-who"><span class="ai-ava" aria-hidden="true">ИИ</span><strong>ИИ-тренер</strong><small>GigaChat · может ошибаться</small></div><button class="ai-nav small" data-clear>Очистить</button></header>
-      <details ${c.url ? "" : "open"}><summary>Подключение</summary><input data-c="url" placeholder="Адрес функции (https://…)" value="${esc(c.url || "")}"><input data-c="pass" type="password" placeholder="Пароль функции" value="${esc(c.pass || "")}"><input data-c="key" type="password" placeholder="Свой ключ GigaChat (необязательно)" value="${esc(c.key || "")}"></details>
+    d.innerHTML = `<header class="ai-head"><button class="ai-nav" data-x aria-label="Назад">‹</button><div class="ai-who"><strong>ИИ-тренер</strong><small>GigaChat · может ошибаться</small></div><button class="ai-nav ai-trash" data-clear aria-label="Очистить чат"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4.5h6V7M6.5 7l1 12.5h9l1-12.5M10 11v5M14 11v5"/></svg></button></header>
       <div class="ai-log" aria-live="polite"></div>
-      <div class="ai-quick"><button data-q="Разбери мои последние тренировки: что получается и что улучшить.">Разбор</button><button data-q="Какие веса и повторы взять на следующей тренировке?">Веса</button></div>
+      <div class="ai-quick"><button data-menu aria-expanded="false">Быстрые вопросы ▾</button><div class="ai-menu" hidden><button data-q="Разбери мои последние тренировки: что получается и что улучшить.">Разбор тренировок</button><button data-q="Какие веса и повторы взять на следующей тренировке?">Веса на следующий раз</button></div></div>
       <div class="ai-send"><label class="ai-round" aria-label="Фото еды">+<input type="file" accept="image/*" hidden></label><textarea rows="1" placeholder="Сообщение" aria-label="Сообщение"></textarea><button class="ai-round go" data-send aria-label="Отправить">↑</button></div>`;
-    document.body.append(d); d.showModal();
+    document.body.append(d); d.tabIndex = -1; d.showModal(); d.focus();
     const box = d.querySelector(".ai-log"), area = d.querySelector("textarea");
-    const draw = () => {
+    // закрытие с анимацией: окно уезжает вправо
+    const leave = () => { if (d.classList.contains("leaving")) return; d.classList.add("leaving"); setTimeout(() => d.close(), 240); };
+    const draw = (fresh) => {
       box.innerHTML = log.map((x, i) => {
         const f = x.me ? null : aiFood(x.t);
         const add = f && state.settings.kbju !== false ? (x.added ? `<div class="muted small">✓ Записано в дневник</div>` : `<div class="ai-food"><div class="small">${esc(f.name)}. На 100 г: ккал ${f.v[0]} · Б ${f.v[1]} · Ж ${f.v[2]} · У ${f.v[3]}</div><input inputmode="decimal" value="${f.g}" aria-label="Граммы"><select aria-label="Приём пищи">${K_MEALS.map((n) => `<option${n === kMealNow() ? " selected" : ""}>${n}</option>`).join("")}</select><button class="ai-add" data-add="${i}">В дневник</button></div>`) : "";
-        return `<div class="ai-msg${x.me ? " me" : ""}">${esc(x.t)}${add}</div>`;
+        return `<div class="ai-msg${x.me ? " me" : ""}${fresh && i === log.length - 1 ? " in" : ""}">${esc(x.me ? x.t : x.t.replace(/\*\*|^#+ /gm, "").replace(/^\s*КБЖУ:.*\|.*$/gmi, "").trim())}${add}</div>`;
       }).join("") || `<p class="muted small">Спросите о тренировках или еде.</p>`;
-      if (busy) box.insertAdjacentHTML("beforeend", `<div class="ai-msg">Думаю…</div>`);
+      if (busy) box.insertAdjacentHTML("beforeend", `<div class="ai-msg wait">Думаю…</div>`);
       box.scrollTop = box.scrollHeight;
     };
-    const push = (t, me) => { log.push({ t, me }); log = log.slice(-40); aiStore(log); draw(); };
+    const push = (t, me) => { log.push({ t, me }); log = log.slice(-40); aiStore(log); draw(true); };
     const ask = async (shown, question, image) => {
       const cfg = aiCfg();
       if (busy) return false;
-      if (!/^https:/.test(cfg.url || "")) { d.querySelector("details").open = true; push("Сначала укажите адрес функции в «Подключении».", false); return false; }
+      if (!/^https:/.test(cfg.url || "")) { push("Подключите тренера: Профиль → «ИИ-тренер».", false); return false; }
       const past = log.slice(-6).map((x) => `${x.me ? "Я" : "Ты"}: ${x.t.slice(0, 500)}`).join("\n");
       busy = true; push(shown, true);
       // вопрос идёт первым: функция обрезает слишком длинный текст с конца
@@ -4830,10 +4863,9 @@ function normalize(parsed) {
       busy = false; push(answer, false);
       return true;
     };
-    d.addEventListener("input", (e) => { const k = e.target.dataset.c; if (k) try { localStorage.setItem(AI_KEY, JSON.stringify({ ...aiCfg(), [k]: e.target.value.trim() })); } catch (_) {} });
     d.addEventListener("click", async (e) => {
       e.stopPropagation();
-      if (e.target.closest("[data-x]")) { d.close(); return; }
+      if (e.target.closest("[data-x]")) { leave(); return; }
       if (e.target.closest("[data-clear]") && !busy) { log = []; aiStore(log); draw(); return; }
       const add = e.target.closest("[data-add]");
       if (add) {
@@ -4844,6 +4876,9 @@ function normalize(parsed) {
         x.added = true; kSave(); aiStore(log); render(); draw();
         return;
       }
+      const menu = d.querySelector(".ai-menu"), toggle = d.querySelector("[data-menu]");
+      menu.hidden = e.target.closest("[data-menu]") ? !menu.hidden : true;
+      toggle.setAttribute("aria-expanded", String(!menu.hidden));
       const q = e.target.closest("[data-q]");
       if (q) ask(q.dataset.q, q.dataset.q);
       const t = area.value.trim();
@@ -4860,10 +4895,40 @@ function normalize(parsed) {
       } catch (_) { push("Не удалось открыть фото.", false); }
       e.target.value = "";
     };
-    d.addEventListener("close", () => d.remove());
-    draw();
+    // окно повторяет видимую область, чтобы поле ввода стояло сразу над клавиатурой
+    const vv = window.visualViewport;
+    const sy = window.scrollY;
+    Object.assign(document.body.style, { position: "fixed", top: `-${sy}px`, left: "0", right: "0" });
+    const fit = () => {
+      if (!vv) return;
+      d.style.height = d.style.maxHeight = `${vv.height}px`;
+      d.style.top = `${vv.offsetTop}px`; d.style.bottom = "auto";
+      d.classList.toggle("kb-open", window.innerHeight - vv.height > 120);
+      box.scrollTop = box.scrollHeight;
+    };
+    vv?.addEventListener("resize", fit); vv?.addEventListener("scroll", fit);
+    area.addEventListener("focus", () => setTimeout(() => { window.scrollTo(0, 0); fit(); }, 300));
+    // свайп слева направо закрывает чат
+    let start = null;
+    d.addEventListener("touchstart", (e) => { e.stopPropagation(); start = e.touches.length === 1 ? e.touches[0] : null; }, { passive: true });
+    d.addEventListener("touchend", (e) => {
+      e.stopPropagation();
+      if (!start) return;
+      const t = e.changedTouches[0], dx = t.clientX - start.clientX, dy = Math.abs(t.clientY - start.clientY);
+      start = null;
+      if (dx > 80 && dy < dx / 2) leave();
+    });
+    d.addEventListener("cancel", (e) => { e.preventDefault(); leave(); });
+    d.addEventListener("close", () => {
+      vv?.removeEventListener("resize", fit); vv?.removeEventListener("scroll", fit);
+      d.remove();
+      Object.assign(document.body.style, { position: "", top: "", left: "", right: "" });
+      window.scrollTo(0, sy);
+      setTimeout(() => document.activeElement?.blur(), 0);
+    });
+    draw(); fit();
   }
-  document.addEventListener("click", (e) => { if (e.target.closest("[data-ai]")) aiOpen(); });
+  document.addEventListener("click", (e) => { if (e.target.closest("[data-ai]")) aiOpen(); else if (e.target.closest("[data-ai-setup]")) aiSetup(); });
 
   const baseAddSet = addSet;
   addSet = function (i, k) {
