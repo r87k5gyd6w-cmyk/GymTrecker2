@@ -1890,7 +1890,8 @@ function normalize(parsed) {
       ${widget("muscles", "Схема мышц", "карта", "Восстановление и нагрузка по группам мышц")}
       ${widget("body", "Изменения тела", "график", state.bodyLog?.length ? `Записей: ${state.bodyLog.length} · вес ${fmtW(state.profile.weight)} кг` : `Текущий вес: ${fmtW(state.profile.weight)} кг`)}
       ${widget("records", "Рекорды", "все", withRecords ? `Упражнений с рекордами: ${withRecords}` : "Рекордов пока нет")}
-      ${widget("history", "История тренировок", "вся", last ? `${dateLabel(last.date)}, ${esc(last.title)}` : "Пока нет завершённых тренировок")}`;
+      ${widget("history", "История тренировок", "вся", last ? `${dateLabel(last.date)}, ${esc(last.title)}` : "Пока нет завершённых тренировок")}
+      <section class="card tappable" data-ai role="button" tabindex="0"><div class="row-between"><div class="label">Чат с ИИ-тренером</div><span class="muted small">открыть ${chev("right")}</span></div><p class="muted small">Тренировки, питание и фото еды</p></section>`;
   }
 
   /* ----------------------- Экран: История тренировок ----------------------- */
@@ -4779,41 +4780,75 @@ function normalize(parsed) {
   const AI_KEY = "gymtrack_ai";
   const aiCfg = () => { try { return JSON.parse(localStorage.getItem(AI_KEY)) || {}; } catch (_) { return {}; } };
   const aiSummary = () => sortedHistory().slice(0, 5).map((h) => `${h.date.slice(0, 10)}: ` + (h.items || []).map((it) => `${it.name} ${(it.sets || []).map((x) => setShort(x)).join(", ")}`).join("; ")).join("\n");
+  const AI_CHAT = "gymtrack_ai_chat";
+  const aiLoad = () => { try { const l = JSON.parse(localStorage.getItem(AI_CHAT)); return Array.isArray(l) ? l : []; } catch (_) { return []; } };
+  const aiStore = (l) => { try { localStorage.setItem(AI_CHAT, JSON.stringify(l.slice(-40))); } catch (_) {} };
+  // последняя строка ответа «КБЖУ: название | ккал | Б | Ж | У | граммы» превращается в кнопку «В дневник»
+  const aiFood = (text) => {
+    const m = String(text).replace(/\*/g, "").match(/КБЖУ:\s*([^|\n]+)\|([^|\n]+)\|([^|\n]+)\|([^|\n]+)\|([^|\n]+)(?:\|([^\n]+))?/i);
+    if (!m) return null;
+    const num = (x) => { const n = String(x || "").match(/\d+(?:[.,]\d+)?/); return n ? Number(n[0].replace(",", ".")) : NaN; };
+    const v = [m[2], m[3], m[4], m[5]].map(num);
+    return v.every(Number.isFinite) ? { name: m[1].trim().slice(0, 60), v, g: num(m[6]) || 100 } : null;
+  };
   function aiOpen() {
+    if (document.querySelector(".ai-chat")) return;
     const c = aiCfg(), d = document.createElement("dialog");
-    d.className = "card ai-box";
-    d.innerHTML = `<div class="row-between"><strong>ИИ-тренер</strong><button class="icon-btn" data-x aria-label="Закрыть">×</button></div>
+    let log = aiLoad(), busy = false;
+    d.className = "card ai-box ai-chat";
+    d.innerHTML = `<div class="row-between"><strong>ИИ-тренер</strong><span><button class="k-link" data-clear>Очистить</button> <button class="icon-btn" data-x aria-label="Закрыть">×</button></span></div>
       <details ${c.url ? "" : "open"}><summary>Подключение</summary><input data-c="url" placeholder="Адрес функции (https://…)" value="${esc(c.url || "")}"><input data-c="pass" type="password" placeholder="Пароль функции" value="${esc(c.pass || "")}"><input data-c="key" type="password" placeholder="Свой ключ GigaChat (необязательно)" value="${esc(c.key || "")}"></details>
-      <button class="btn secondary mt-s" data-q="Разбери мои последние тренировки: что получается и что улучшить.">Разобрать тренировки</button>
-      <button class="btn secondary mt-s" data-q="Какие веса и повторы взять на следующей тренировке?">Что поднять в следующий раз</button>
-      <label class="btn secondary mt-s">Фото этикетки или блюда<input type="file" accept="image/*" hidden></label>
-      <textarea rows="2" placeholder="Ваш вопрос"></textarea><button class="btn mt-s" data-send>Спросить</button>
-      <div class="mt-s" data-a style="white-space:pre-wrap" aria-live="polite"></div>
-      <div class="label small">Вопрос, тренировки и фото уходят в GigaChat. ИИ может ошибаться.</div>`;
+      <div class="ai-log" aria-live="polite"></div>
+      <div class="ai-quick"><button class="btn sm secondary" data-q="Разбери мои последние тренировки: что получается и что улучшить.">Разбор</button><button class="btn sm secondary" data-q="Какие веса и повторы взять на следующей тренировке?">Веса</button><label class="btn sm secondary">Фото еды<input type="file" accept="image/*" hidden></label></div>
+      <div class="ai-send"><textarea rows="1" placeholder="Сообщение"></textarea><button class="btn sm" data-send>➤</button></div>
+      <div class="label small">Сообщения, тренировки и фото уходят в GigaChat. ИИ может ошибаться.</div>`;
     document.body.append(d); d.showModal();
-    const a = d.querySelector("[data-a]");
-    let busy = false;
-    const ask = async (question, image) => {
-      const cfg = aiCfg();
-      if (busy) return;
-      if (!/^https:/.test(cfg.url || "")) { a.textContent = "Сначала укажите адрес функции в «Подключении»."; return; }
-      busy = true; a.textContent = "Думаю…";
-      try {
-        const r = await fetch(cfg.url, { method: "POST", headers: { "Content-Type": "application/json", "X-App-Password": cfg.pass || "", ...(cfg.key ? { "X-Giga-Key": cfg.key } : {}) }, body: JSON.stringify({ question, image }) });
-        const j = await r.json();
-        a.textContent = j.answer || j.error || "Пустой ответ";
-      } catch (_) { a.textContent = "Нет связи с функцией. Проверьте интернет и адрес."; }
-      busy = false;
+    const box = d.querySelector(".ai-log"), area = d.querySelector("textarea");
+    const draw = () => {
+      box.innerHTML = log.map((x, i) => {
+        const f = x.me ? null : aiFood(x.t);
+        const add = f && state.settings.kbju !== false ? (x.added ? `<div class="muted small">✓ Записано в дневник</div>` : `<div class="ai-food"><div class="small">${esc(f.name)}. На 100 г: ккал ${f.v[0]} · Б ${f.v[1]} · Ж ${f.v[2]} · У ${f.v[3]}</div><input inputmode="decimal" value="${f.g}" aria-label="Граммы"><select aria-label="Приём пищи">${K_MEALS.map((n) => `<option${n === kMealNow() ? " selected" : ""}>${n}</option>`).join("")}</select><button class="btn sm" data-add="${i}">В дневник</button></div>`) : "";
+        return `<div class="ai-msg${x.me ? " me" : ""}">${esc(x.t)}${add}</div>`;
+      }).join("") || `<p class="muted small">Спросите о тренировках или еде.</p>`;
+      if (busy) box.insertAdjacentHTML("beforeend", `<div class="ai-msg">Думаю…</div>`);
+      box.scrollTop = box.scrollHeight;
     };
-    const train = (q) => `${q}\nОтвечай кратко по-русски.\nТренировки:\n${aiSummary() || "пока нет"}`;
+    const push = (t, me) => { log.push({ t, me }); log = log.slice(-40); aiStore(log); draw(); };
+    const ask = async (shown, question, image) => {
+      const cfg = aiCfg();
+      if (busy) return false;
+      if (!/^https:/.test(cfg.url || "")) { d.querySelector("details").open = true; push("Сначала укажите адрес функции в «Подключении».", false); return false; }
+      const past = log.slice(-6).map((x) => `${x.me ? "Я" : "Ты"}: ${x.t.slice(0, 500)}`).join("\n");
+      busy = true; push(shown, true);
+      // вопрос идёт первым: функция обрезает слишком длинный текст с конца
+      const full = image ? question : `Ты тренер. Отвечай кратко по-русски.\nВопрос: ${question.slice(0, 2000)}\nЕсли вопрос о продукте или блюде, добавь последней строкой: КБЖУ: название | ккал | белки | жиры | углеводы | граммы порции (значения на 100 г).\nПрошлые сообщения:\n${past || "нет"}\nТренировки:\n${aiSummary() || "пока нет"}`;
+      let answer;
+      try {
+        const r = await fetch(cfg.url, { method: "POST", headers: { "Content-Type": "application/json", "X-App-Password": cfg.pass || "", ...(cfg.key ? { "X-Giga-Key": cfg.key } : {}) }, body: JSON.stringify({ question: full, image }) });
+        const j = await r.json();
+        answer = j.answer || j.error || j.errorMessage || "Пустой ответ";
+      } catch (_) { answer = "Нет связи с функцией. Проверьте интернет и адрес."; }
+      busy = false; push(answer, false);
+      return true;
+    };
     d.addEventListener("input", (e) => { const k = e.target.dataset.c; if (k) try { localStorage.setItem(AI_KEY, JSON.stringify({ ...aiCfg(), [k]: e.target.value.trim() })); } catch (_) {} });
-    d.addEventListener("click", (e) => {
+    d.addEventListener("click", async (e) => {
       e.stopPropagation();
-      if (e.target.closest("[data-x]")) d.close();
+      if (e.target.closest("[data-x]")) { d.close(); return; }
+      if (e.target.closest("[data-clear]") && !busy) { log = []; aiStore(log); draw(); return; }
+      const add = e.target.closest("[data-add]");
+      if (add) {
+        const x = log[Number(add.dataset.add)], f = aiFood(x.t), row = add.parentElement;
+        const g = parseNum(row.querySelector("input").value) || 0;
+        if (!f || x.added || g <= 0) return;
+        (kb.data.days[todayISO()] ||= []).push({ meal: row.querySelector("select").value, name: `${f.name}, ${g} г`, g: 100, v: f.v.map((n) => Math.round(n * g / 10) / 10), quick: true });
+        x.added = true; kSave(); aiStore(log); render(); draw();
+        return;
+      }
       const q = e.target.closest("[data-q]");
-      if (q) ask(train(q.dataset.q));
-      const t = d.querySelector("textarea").value.trim();
-      if (e.target.closest("[data-send]") && t) ask(train(t));
+      if (q) ask(q.dataset.q, q.dataset.q);
+      const t = area.value.trim();
+      if (e.target.closest("[data-send]") && t && await ask(t, t)) area.value = "";
     });
     d.querySelector('[type="file"]').onchange = async (e) => {
       const f = e.target.files[0];
@@ -4822,11 +4857,12 @@ function normalize(parsed) {
         const img = await createImageBitmap(f), k = Math.min(1, 1280 / Math.max(img.width, img.height)), cv = document.createElement("canvas");
         cv.width = img.width * k; cv.height = img.height * k;
         cv.getContext("2d").drawImage(img, 0, 0, cv.width, cv.height);
-        ask("Если это этикетка, выпиши название и КБЖУ на 100 г. Если блюдо, назови его и примерно оцени КБЖУ на 100 г. Не выдумывай то, чего не видно.", cv.toDataURL("image/jpeg", 0.8).split(",")[1]);
-      } catch (_) { a.textContent = "Не удалось открыть фото."; }
+        ask("📷 Фото еды", "Если это этикетка, выпиши название и КБЖУ на 100 г. Если блюдо, назови его и примерно оцени КБЖУ на 100 г и вес порции. Не выдумывай то, чего не видно. Последней строкой напиши строго: КБЖУ: название | ккал | белки | жиры | углеводы | граммы порции", cv.toDataURL("image/jpeg", 0.8).split(",")[1]);
+      } catch (_) { push("Не удалось открыть фото.", false); }
       e.target.value = "";
     };
     d.addEventListener("close", () => d.remove());
+    draw();
   }
   document.addEventListener("click", (e) => { if (e.target.closest("[data-ai]")) aiOpen(); });
 
