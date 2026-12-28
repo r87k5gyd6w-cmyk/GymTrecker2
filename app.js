@@ -2,7 +2,7 @@
   const GT_EASE = "cubic-bezier(0.4, 0, 0.2, 1)";
   const GT_DUR = 450;
   // номер версии берётся из адреса app.js?v=…, тот же, что на заставке
-  const APP_VER = document.currentScript?.src.split("?v=")[1] || "22.8";
+  const APP_VER = document.currentScript?.src.split("?v=")[1] || "21.2";
   const GT_DUR_FAST = 300;
 
 (() => {
@@ -451,8 +451,6 @@ function normalize(parsed) {
       ], { duration: time, fill: "forwards" });
     }
     const box = $("toast"), fresh = box.hidden || !!toastAnim;
-    const host = document.querySelector("dialog.ai-chat[open]") || document.body;
-    if (box.parentNode !== host) host.append(box);
     toastAnim?.cancel();
     toastAnim = null;
     box.style.pointerEvents = "";
@@ -1630,7 +1628,7 @@ function normalize(parsed) {
     const past = new Map(), counts = [];
     scoreWhy = [];
     return chronological().map((h) => {
-      const list = [], why = [], detail = [];
+      const list = [], why = [];
       for (const it of workoutItems(h)) {
         const all = past.get(it.exId) || [], prev = all.slice(-10), isTime = typeOf(it) === "time";
         const sets = it.sets.map((q) => ({ load: setLoad(q), reps: Number(q.reps) || 0, sec: q.sec || 0, e1: setE1RM(q) }));
@@ -1659,11 +1657,7 @@ function normalize(parsed) {
           }
           score = clamp(6.5 + strength + volume + pr + trend, 0, 10);
           if (ds <= 0) score = Math.min(score, 7.4);
-          const last = prev[prev.length - 1], top1 = (x) => Math.max(0, ...x.map((q) => (isTime ? q.sec : q.load))), rp = (x) => x.reduce((s, q) => s + q.reps, 0), diff = [];
-        for (const [name, was, now, unit] of [["рабочий вес", top1(last), top1(sets), isTime ? " с" : " кг"], ["повторы за упражнение", rp(last), rp(sets), ""], ["число подходов", last.length, sets.length, ""]])
-          if (was !== now && !(isTime && unit === "")) diff.push(`${name} ${now < was ? "меньше" : "больше"}: было ${Math.round(was * 10) / 10}${unit}, стало ${Math.round(now * 10) / 10}${unit}`);
-        detail.push({ score, text: `${score < 6.5 ? "Минус" : "Плюс"} — ${it.name}: ${diff.join("; ") || "как в прошлый раз"}` });
-        if (pr === 1) why.push([2, `Новый рекорд: ${it.name}`]);
+          if (pr === 1) why.push([2, `Новый рекорд: ${it.name}`]);
           if (Math.abs(ds) >= 0.01) why.push([Math.abs(strength), `${it.name}: ${ds > 0 ? "+" : ""}${Math.round(ds * 100)}%`]);
           else if (dv > 0.05) why.push([0.5, `${it.name}: объём вырос без роста силы, влияние ограничено`]);
         }
@@ -1678,7 +1672,7 @@ function normalize(parsed) {
       if (list.length < usual * 0.6) { score *= Math.max(0.9, list.length / usual); why.push([1, "Упражнений заметно меньше обычного"]); }
       counts.push(list.length);
       scoreWhy = list.some((e) => e.known) ? why.sort((a, b) => b[0] - a[0]).slice(0, 4).map((w) => w[1]) : ["Недостаточно истории для сравнения"];
-      return { date: h.date, value: Math.round(clamp(score, 0, 10) * 10) / 10, why: scoreWhy, detail };
+      return { date: h.date, value: Math.round(clamp(score, 0, 10) * 10) / 10, why: scoreWhy };
     }).filter(Boolean);
   }
 
@@ -2185,17 +2179,17 @@ function normalize(parsed) {
       ["Спина", "M111.7 114C113.4 114.7 111.7 126.6 109.7 129.2C107.6 131.7 99.5 134.1 95.3 134.4C91.1 134.6 75.6 132.6 75.7 131.3C75.9 129.9 92.1 125.6 96.6 123.4C101.1 121.3 110.1 113.3 111.7 114Z"],
       ["Спина", "M174.4 123.4C178.9 125.6 195.1 129.9 195.3 131.3C195.4 132.6 179.9 134.6 175.7 134.4C171.5 134.1 163.4 131.7 161.3 129.2C159.3 126.6 157.6 114.7 159.3 114C160.9 113.3 169.9 121.3 174.4 123.4Z"],
       ["Плечи", "M56.1 135.7C59.1 134.9 65.8 134.1 69.2 134.9C72.6 135.7 82.7 139.7 83.6 142.2C84.4 144.8 77.8 151.5 75.7 155.3C73.6 159 68.5 168.8 66.6 172.2C64.7 175.7 62.9 180.6 60.6 182.7C58.3 184.7 51 187.2 48.3 188.7C45.6 190.2 41.1 192.9 39.2 194.4C37.2 196 33.8 202.3 32.6 201C31.5 199.7 29.9 188.4 29.8 184C29.6 179.6 30.3 169.9 31.3 165.7C32.3 161.5 36.1 153.7 37.9 150.6C39.7 147.5 43.4 142.8 45.7 140.9C48 139.1 53.2 136.4 56.1 135.7Z"],
-      ["Плечи", "M225.3 140.9C227.6 142.8 231.3 147.5 233.1 150.6C234.9 153.7 238.7 161.5 239.7 165.7C240.7 169.9 241.4 179.6 241.2 184C241.1 188.4 239.5 199.7 238.4 201C237.2 202.3 233.8 196 231.8 194.4C229.9 192.9 225.4 190.2 222.8 188.7C220 187.2 212.7 184.7 210.4 182.7C208.1 180.6 206.3 175.7 204.4 172.2C202.5 168.8 197.4 159 195.3 155.3C193.2 151.5 186.6 144.8 187.4 142.2C188.3 139.7 198.4 135.7 201.8 134.9C205.2 134.1 211.9 134.9 214.9 135.7C217.8 136.4 223 139.1 225.3 140.9Z"],
+      ["Плечи", "M225.3 140.9C227.6 142.8 231.3 147.5 233.1 150.6C234.9 153.7 238.7 161.5 239.7 165.7C240.7 169.9 241.4 179.6 241.2 184C241.1 188.4 239.5 199.7 238.4 201C237.2 202.3 233.8 196 231.8 194.4C229.9 192.9 225.4 190.2 222.7 188.7C220 187.2 212.7 184.7 210.4 182.7C208.1 180.6 206.3 175.7 204.4 172.2C202.5 168.8 197.4 159 195.3 155.3C193.2 151.5 186.6 144.8 187.4 142.2C188.3 139.7 198.4 135.7 201.8 134.9C205.2 134.1 211.9 134.9 214.9 135.7C217.8 136.4 223 139.1 225.3 140.9Z"],
       ["Грудь", "M84.1 143C88.2 141.5 104.7 144.1 109.7 144.8C114.7 145.5 121.3 147.3 124 148.7C126.7 150.2 130.1 153.2 131.1 156.6C132 160 131.8 171.4 131.9 176.2C132 180.9 132.1 190.6 131.9 194.4C131.6 198.3 131.3 204.7 130 207C128.7 209.3 124.6 211.7 121.4 212.7C118.2 213.7 108.7 215.2 104.4 214.8C100.2 214.4 91.5 211.5 87.5 209.6C83.4 207.6 74.6 202 71.8 199.1C69 196.3 65.2 189.6 64.8 186.6C64.3 183.6 66.4 178.6 67.9 174.9C69.4 171.1 75 160.6 77 156.6C79 152.6 80 144.5 84.1 143Z"],
       ["Грудь", "M194 156.6C196 160.6 201.6 171.1 203.1 174.9C204.6 178.6 206.7 183.6 206.2 186.6C205.8 189.6 202 196.3 199.2 199.1C196.4 202 187.6 207.6 183.5 209.6C179.5 211.5 170.8 214.4 166.6 214.8C162.3 215.2 152.8 213.7 149.6 212.7C146.4 211.7 142.3 209.3 141 207C139.7 204.7 139.4 198.3 139.1 194.4C138.9 190.6 139 180.9 139.1 176.2C139.2 171.4 139 160 139.9 156.6C140.9 153.2 144.3 150.2 147 148.7C149.7 147.3 156.3 145.5 161.3 144.8C166.3 144.1 182.8 141.5 186.9 143C191 144.5 192 152.6 194 156.6Z"],
-      ["Пресс", "M135.5 213.2C131.7 213.2 124.2 213 120.1 214C116.1 215 105.6 218.3 103.1 222.8C100.7 223.8 100.7 231.1 100.5 236.2C100.4 241.4 101.4 255.8 101.8 262.3C102.3 268.9 103.3 281.9 103.9 288.4C104.5 295 105.3 308.3 106.5 314.5C107.7 320.7 111.2 332.7 113.6 338C115.9 343.4 122.8 354.4 125.3 357.6C128.1 360.8 133 363.6 135.5 363.6C138.1 363.6 142.9 360.8 145.7 357.6C148.4 354.4 155.1 343.4 157.4 338C159.8 332.7 163.3 320.7 164.5 314.5C165.7 308.3 166.5 295 167.1 288.4C167.7 281.9 168.7 268.9 169.2 262.3C169.6 255.8 170.6 241.4 170.5 236.2C170.3 231.1 170.3 223.8 167.9 222.8C165.4 218.3 154.9 215 150.9 214C146.9 213 139.4 213.2 135.5 213.2Z"],
+      ["Пресс", "M135.5 213.2C131.7 213.2 124.2 213 120.1 214C116.1 215 105.6 218.3 103.1 221.2C100.7 223.8 100.7 231.1 100.5 236.2C100.4 241.4 101.4 255.8 101.8 262.3C102.3 268.9 103.3 281.9 103.9 288.4C104.5 295 105.3 308.3 106.5 314.5C107.7 320.7 111.2 332.7 113.6 338C115.9 343.4 122.6 354.4 125.3 357.6C128.1 360.8 133 363.6 135.5 363.6C138.1 363.6 142.9 360.8 145.7 357.6C148.4 354.4 155.1 343.4 157.4 338C159.8 332.7 163.3 320.7 164.5 314.5C165.7 308.3 166.5 295 167.1 288.4C167.7 281.9 168.7 268.9 169.2 262.3C169.6 255.8 170.6 241.4 170.5 236.2C170.3 231.1 170.3 223.8 167.9 221.2C165.4 218.3 154.9 215 150.9 214C146.9 213 139.4 213.2 135.5 213.2Z"],
       ["Пресс", "M71.8 212.7C73.4 210.4 83.9 216.1 87.5 217.9C91 219.7 98.6 223.2 100 227.1C101.4 231 98.6 243.2 98.7 249.3C98.8 255.3 99.9 268.5 100.5 275.4C101.2 282.2 103.9 299 103.9 304.1C103.9 309.2 102.7 314.5 100.5 315.8C98.3 317.2 89.2 315.8 86.2 315.1C83.1 314.3 77.2 313.5 76.2 309.8C75.3 306.2 78.6 291.8 78.9 285.8C79.1 279.9 78.9 268.5 78.3 262.3C77.8 256.1 75.2 242.4 74.4 236.2C73.6 230 70.2 215 71.8 212.7Z"],
       ["Пресс", "M196.6 236.2C195.8 242.4 193.2 256.1 192.7 262.3C192.1 268.5 191.9 279.9 192.1 285.8C192.4 291.8 195.7 306.2 194.8 309.8C193.8 313.5 187.9 314.3 184.8 315.1C181.8 315.8 172.7 317.2 170.5 315.8C168.3 314.5 167.1 309.2 167.1 304.1C167.1 299 169.8 282.2 170.5 275.4C171.1 268.5 172.2 255.3 172.3 249.3C172.4 243.2 169.6 231 171 227.1C172.4 223.2 180 219.7 183.5 217.9C187.1 216.1 197.6 210.4 199.2 212.7C200.8 215 197.4 230 196.6 236.2Z"],
       ["Бицепс", "M60.6 189.2C62.2 190.8 63.8 197 64 201C64.2 204.9 63.1 215.5 62.1 220.5C61.2 225.6 57.9 236.9 56.1 241.4C54.4 246 50.4 254.2 48.3 257.1C46.2 260 41.6 264.4 39.7 264.4C37.7 264.4 33.9 260.6 32.6 257.1C31.3 253.6 29.2 241.8 29.2 236.2C29.2 230.7 31.1 217.9 32.6 212.7C34.2 207.6 39.5 198 41.8 195C44.1 191.9 48.6 188.9 50.9 188.2C53.3 187.5 58.9 187.6 60.6 189.2Z"],
-      ["Бицепс", "M220.1 188.2C222.8 188.9 226.9 191.9 229.2 195C231.5 198 236.8 207.6 238.4 212.7C239.9 217.9 241.8 230.7 241.8 236.2C241.8 241.8 239.7 253.6 238.4 257.1C237.1 260.6 233.3 264.4 231.3 264.4C229.4 264.4 224.8 260 222.8 257.1C220.6 254.2 216.6 246 214.9 241.4C213.1 236.9 209.8 225.6 208.9 220.5C207.9 215.5 206.8 204.9 207 201C207.2 197 208.8 190.8 210.4 189.2C212.1 187.6 217.7 187.5 220.1 188.2Z"],
+      ["Бицепс", "M220.1 188.2C222.4 188.9 226.9 191.9 229.2 195C231.5 198 236.8 207.6 238.4 212.7C239.9 217.9 241.8 230.7 241.8 236.2C241.8 241.8 239.7 253.6 238.4 257.1C237.1 260.6 233.3 264.4 231.3 264.4C229.4 264.4 224.8 260 222.7 257.1C220.6 254.2 216.6 246 214.9 241.4C213.1 236.9 209.8 225.6 208.9 220.5C207.9 215.5 206.8 204.9 207 201C207.2 197 208.8 190.8 210.4 189.2C212.1 187.6 217.7 187.5 220.1 188.2Z"],
       ["Предплечье", "M26.1 251.9C28.1 251.5 31.5 262.5 33.9 264.4C36.4 266.4 43.4 268 45.7 267.5C48 267.1 51.6 259.2 52.2 261C52.8 262.8 51.4 276 50.4 281.9C49.3 287.8 46.2 301.5 43.9 308C41.5 314.5 34.1 328.3 31.9 334.1C29.6 339.9 28.5 351.6 26.1 354.2C23.7 356.9 14.4 358.9 12.5 355.3C10.6 351.6 10.8 333 11 325C11.1 317 12.7 298.2 13.6 291C14.5 283.9 16.7 272.4 18.3 267.5C19.8 262.7 24.2 252.3 26.1 251.9Z"],
       ["Предплечье", "M252.7 267.5C254.3 272.4 256.5 283.9 257.4 291C258.3 298.2 259.9 317 260 325C260.2 333 260.4 351.6 258.5 355.3C256.6 358.9 247.3 356.9 244.9 354.2C242.5 351.6 241.4 339.9 239.1 334.1C236.9 328.3 229.5 314.5 227.1 308C224.8 301.5 221.7 287.8 220.6 281.9C219.6 276 218.2 262.8 218.8 261C219.4 259.2 223 267.1 225.3 267.5C227.6 268 234.6 266.4 237.1 264.4C239.5 262.5 242.9 251.5 244.9 251.9C246.8 252.3 251.2 262.7 252.7 267.5Z"],
-      ["Ноги", "M77.7 326.3C80 326 85.9 330.8 89 334.3C92.1 337.9 98.7 348.6 102.4 354.5C106 360.4 115.3 375.3 118.1 381.2C120.9 387.2 124.1 394.2 124.6 402C125.1 409.8 123 434.3 122.8 443.5C121.5 452.8 119.4 469.1 118.7 476.2C118 483.2 117.9 495.8 116.6 499.9C115.3 504 110.6 507.6 108.3 508.8C106 510 100.1 512.4 97.9 509.4C95.7 506.4 92.7 488.6 90.5 485.1C88.4 481.6 82.9 481.5 80.7 481.5C78.5 481.5 74.8 488 72.7 485.1C70.6 482.2 65.5 466.2 63.8 458.4C62.1 450.6 59.7 431.3 59.3 422.8C59 414.2 60 398.3 60.8 390.1C61.6 382 64.6 364.2 65.9 357.5C67.2 350.8 69.7 340.6 71.2 336.7C72.7 332.8 75.5 326.6 77.7 326.3Z"],
+      ["Ноги", "M77.7 326.3C80 326 85.9 330.8 89 334.3C92.1 337.9 98.7 348.6 102.4 354.5C106 360.4 115.3 375.3 118.1 381.2C120.9 387.2 124.1 394.2 124.6 402C125.1 409.8 123 434.3 122.3 443.5C121.5 452.8 119.4 469.1 118.7 476.2C118 483.2 117.9 495.8 116.6 499.9C115.3 504 110.6 507.6 108.3 508.8C106 510 100.1 512.4 97.9 509.4C95.7 506.4 92.7 488.6 90.5 485.1C88.4 481.6 82.9 481.5 80.7 481.5C78.5 481.5 74.8 488 72.7 485.1C70.6 482.2 65.5 466.2 63.8 458.4C62.1 450.6 59.7 431.3 59.3 422.8C59 414.2 60 398.3 60.8 390.1C61.6 382 64.6 364.2 65.9 357.5C67.2 350.8 69.7 340.6 71.2 336.7C72.7 332.8 75.5 326.6 77.7 326.3Z"],
       ["Ноги", "M199.8 336.7C201.3 340.6 203.8 350.8 205.1 357.5C206.4 364.2 209.4 382 210.2 390.1C211 398.3 212 414.2 211.7 422.8C211.3 431.3 208.9 450.6 207.2 458.4C205.5 466.2 200.4 482.2 198.3 485.1C196.2 488 192.5 481.5 190.3 481.5C188.1 481.5 182.6 481.6 180.5 485.1C178.3 488.6 175.3 506.4 173.1 509.4C170.9 512.4 165 510 162.7 508.8C160.4 507.6 155.7 504 154.4 499.9C153.1 495.8 153 483.2 152.3 476.2C151.6 469.1 149.5 452.8 148.7 443.5C148 434.3 145.9 409.8 146.4 402C146.9 394.2 150.1 387.2 152.9 381.2C155.7 375.3 165 360.4 168.6 354.5C172.3 348.6 178.9 337.9 182 334.3C185.1 330.8 191 326 193.3 326.3C195.5 326.6 198.3 332.8 199.8 336.7Z"],
       ["Ноги", "M72.7 529.6C74.8 529.4 81.2 537.9 84.6 540C87.9 542 96.2 545.8 99.4 545.9C102.6 546 108.5 537.7 110.4 540.9C112.2 544 114.4 564.2 114.2 571.1C114.1 578.1 110.9 589.7 109.2 596.4C107.5 603 102.1 617.7 100.9 624.5C99.7 631.4 101.1 647.5 99.7 651.2C98.3 655 92 654.6 89.6 654.8C87.2 655 82.6 656.9 80.7 652.7C78.8 648.6 75.9 629.2 74.2 621.6C72.4 614 68 599.3 66.8 591.9C65.6 584.5 64.6 568.5 64.7 562.2C64.8 555.9 66.7 545.5 67.7 541.5C68.7 537.4 70.6 529.8 72.7 529.6Z"],
       ["Ноги", "M203.3 541.5C204.3 545.5 206.2 555.9 206.3 562.2C206.4 568.5 205.4 584.5 204.2 591.9C203 599.3 198.6 614 196.8 621.6C195.1 629.2 192.2 648.6 190.3 652.7C188.4 656.9 183.8 655 181.4 654.8C179 654.6 172.7 655 171.3 651.2C169.9 647.5 171.3 631.4 170.1 624.5C168.9 617.7 163.5 603 161.8 596.4C160.1 589.7 156.9 578.1 156.8 571.1C156.6 564.2 158.8 544 160.6 540.9C162.5 537.7 168.4 546 171.6 545.9C174.8 545.8 183.1 542 186.4 540C189.8 537.9 196.2 529.4 198.3 529.6C200.4 529.8 202.3 537.4 203.3 541.5Z"]
@@ -2203,13 +2197,13 @@ function normalize(parsed) {
     back: [
       ["Спина", "M135.5 101C131.3 101 123 104.2 118.8 106.2C114.6 108.1 107.2 113.5 101.8 116.6C96.4 119.8 77.2 127.6 75.7 131.3C74.2 134.9 90 142.5 90.1 146.1C90.1 149.7 79.9 155.7 76.2 160C72.6 164.2 62.6 175 61.1 180.1C59.6 185.2 63.3 193.9 64.2 201C65.1 208 66.6 227.9 68.4 236.2C70.2 244.5 75.6 260.9 78.3 267.5C81 274.2 87.6 285 90.1 289.7C92.5 294.5 94.6 302.6 97.9 305.4C101.2 308.2 112.4 308.8 116.2 311.9C119.9 315 125.5 326.8 127.9 330.2C130.4 333.6 133.6 339.3 135.5 339.3C137.4 339.3 140.6 333.6 143.1 330.2C145.5 326.8 151.1 315 154.8 311.9C158.6 308.8 169.8 308.2 173.1 305.4C176.4 302.6 178.5 294.5 180.9 289.7C183.4 285 190 274.2 192.7 267.5C195.4 260.9 200.8 244.5 202.6 236.2C204.4 227.9 205.9 208 206.8 201C207.7 193.9 211.4 185.2 209.9 180.1C208.4 175 198.4 164.2 194.8 160C191.1 155.7 180.9 149.7 180.9 146.1C181 142.5 196.8 134.9 195.3 131.3C193.8 127.6 174.6 119.8 169.2 116.6C163.8 113.5 156.4 108.1 152.2 106.2C148 104.2 139.7 101 135.5 101Z"],
       ["Плечи", "M56.1 135.7C59.6 134.5 64.9 132.3 69.2 134.4C73.4 136.5 89.3 149.3 90.1 152.7C90.9 156 79.2 158.1 75.7 161C72.2 164 65.6 173.3 62.1 176.2C58.7 179 52 181.1 48.3 184C44.6 186.9 34.9 200 32.6 199.7C30.4 199.3 30.1 186.3 30 181.4C30 176.5 30.6 165.1 32.1 160.5C33.6 155.9 38.8 147.4 41.8 144.3C44.8 141.2 52.7 136.9 56.1 135.7Z"],
-      ["Плечи", "M229.2 144.3C232.2 147.4 237.4 155.9 238.9 160.5C240.4 165.1 241 176.5 241 181.4C240.9 186.3 240.6 199.3 238.4 199.7C236.1 200 226.4 186.9 222.8 184C219 181.1 212.3 179 208.9 176.2C205.4 173.3 198.8 164 195.3 161C191.8 158.1 180.1 156 180.9 152.7C181.7 149.3 197.6 136.5 201.8 134.4C206.1 132.3 211.4 134.5 214.9 135.7C218.3 136.9 226.2 141.2 229.2 144.3Z"],
-      ["Трицепс", "M56.1 180.9C58.4 182.4 60.9 194 61.4 199.7C61.8 205.3 60.7 219.1 59.5 225.8C58.4 232.5 54.8 247.1 52.2 253.2C49.6 259.2 42 271.5 38.6 274.1C35.3 276.7 27.6 276.2 25.6 274.1C23.5 272 22.8 263.1 22.8 257.1C22.8 251.1 23.7 232.6 24.8 225.8C25.9 218.9 29 207.1 31.3 202.3C33.6 197.4 40 189.8 43.1 187.1C46.2 184.5 53.9 179.3 56.1 180.9Z"],
+      ["Плечи", "M229.2 144.3C232.2 147.4 237.4 155.9 238.9 160.5C240.4 165.1 241 176.5 241 181.4C240.9 186.3 240.6 199.3 238.4 199.7C236.1 200 226.4 186.9 222.7 184C219 181.1 212.3 179 208.9 176.2C205.4 173.3 198.8 164 195.3 161C191.8 158.1 180.1 156 180.9 152.7C181.7 149.3 197.6 136.5 201.8 134.4C206.1 132.3 211.4 134.5 214.9 135.7C218.3 136.9 226.2 141.2 229.2 144.3Z"],
+      ["Трицепс", "M56.1 180.9C58.4 182.4 60.9 194 61.4 199.7C61.8 205.3 60.7 219.1 59.5 225.8C58.4 232.5 54.8 247.1 52.2 253.2C49.6 259.2 42 271.5 38.6 274.1C35.3 276.7 27.6 276.2 25.6 274.1C23.5 272 22.3 263.1 22.2 257.1C22.1 251.1 23.7 232.6 24.8 225.8C25.9 218.9 29 207.1 31.3 202.3C33.6 197.4 40 189.8 43.1 187.1C46.2 184.5 53.9 179.3 56.1 180.9Z"],
       ["Трицепс", "M227.9 187.1C231 189.8 237.4 197.4 239.7 202.3C242 207.1 245.1 218.9 246.2 225.8C247.3 232.6 248.9 251.1 248.8 257.1C248.7 263.1 247.5 272 245.4 274.1C243.4 276.2 235.7 276.7 232.4 274.1C229 271.5 221.4 259.2 218.8 253.2C216.2 247.1 212.6 232.5 211.5 225.8C210.3 219.1 209.2 205.3 209.6 199.7C210.1 194 212.6 182.4 214.9 180.9C217.1 179.3 224.8 184.5 227.9 187.1Z"],
-      ["Предплечье", "M19.6 271.5C22.8 269.6 30.2 277.3 33.9 277.5C37.7 277.6 48 269.9 49.6 272.8C51.2 275.6 48.4 293 46.5 300.2C44.6 307.4 37.2 322.8 34.5 330.2C31.8 337.6 27.5 355.8 24.8 359.5C22.8 363.1 14.5 363.8 12.5 359.5C10.6 355.1 9.4 333.4 9.4 325C9.4 316.6 11.3 299 12.5 292.3C13.8 285.7 16.9 273.3 19.6 271.5Z"],
-      ["Предплечье", "M258.5 292.3C259.7 299 261.6 316.6 261.6 325C261.6 333.4 260.4 355.1 258.5 359.5C256.5 363.8 248.9 363.1 246.2 359.5C243.5 355.8 239.2 337.6 236.5 330.2C233.8 322.8 226.4 307.4 224.5 300.2C222.8 293 219.8 275.6 221.4 272.8C223 269.9 233.3 277.6 237.1 277.5C240.8 277.3 248.7 269.6 251.4 271.5C254.1 273.3 257.2 285.7 258.5 292.3Z"],
-      ["Ноги", "M81.6 312.4C84.9 309.5 94.8 311 99.4 312.4C104 313.7 114.2 318.6 118.7 323.4C123.1 328.1 133 343.2 135 350.1C137.1 356.9 135.6 372.3 135 378.2C134.5 384.2 131.1 393.8 130.6 397.5C130 401.2 130.9 402.9 130.6 407.9C130.2 412.9 128.9 429.1 127.6 437.6C126.3 446.1 122.8 463.9 120.2 476.2C118.2 488.4 114.4 530.1 112.2 535.5C109.9 540.9 105.3 522.8 102.4 519.2C99.5 515.7 91.9 507.7 89 507.3C86.2 507 81.6 513.4 79.5 516.2C77.4 519 73.4 533.1 72.1 529.6C70.8 526.1 70.2 498.8 68.8 488C67.5 477.3 62.5 453.5 61.4 443.5C60.3 433.5 59 417.2 59.9 407.9C60.9 398.6 67.2 378.4 68.8 369.3C70.4 360.3 71.1 342.3 72.7 335.2C74.3 328.1 78.3 315.2 81.6 312.4Z"],
-      ["Ноги", "M198.3 335.2C199.9 342.3 200.6 360.3 202.2 369.3C203.8 378.4 210.1 398.6 211.1 407.9C212 417.2 210.7 433.5 209.6 443.5C208.5 453.5 203.5 477.3 202.2 488C200.8 498.8 200.2 526.1 198.9 529.6C197.6 533.1 193.6 519 191.5 516.2C189.4 513.4 184.8 507 182 507.3C179.1 507.7 171.5 515.7 168.6 519.2C165.7 522.8 161.1 540.9 158.8 535.5C156.6 530.1 152.8 488.4 150.8 476.2C148.9 463.9 144.7 446.1 143.4 437.6C142.1 429.1 140.8 412.9 140.4 407.9C140.1 402.9 141 401.2 140.4 397.5C139.9 393.8 136.5 384.2 136 378.2C135.4 372.3 133.9 356.9 136 350.1C138 343.2 147.9 328.1 152.3 323.4C156.8 318.6 167 313.7 171.6 312.4C176.2 311 186.1 309.5 189.4 312.4C192.7 315.2 196.7 328.1 198.3 335.2Z"],
+      ["Предплечье", "M19.6 271.5C22.3 269.6 30.2 277.3 33.9 277.5C37.7 277.6 48 269.9 49.6 272.8C51.2 275.6 48.4 293 46.5 300.2C44.6 307.4 37.2 322.8 34.5 330.2C31.8 337.6 27.5 355.8 24.8 359.5C22.1 363.1 14.5 363.8 12.5 359.5C10.6 355.1 9.4 333.4 9.4 325C9.4 316.6 11.3 299 12.5 292.3C13.8 285.7 16.9 273.3 19.6 271.5Z"],
+      ["Предплечье", "M258.5 292.3C259.7 299 261.6 316.6 261.6 325C261.6 333.4 260.4 355.1 258.5 359.5C256.5 363.8 248.9 363.1 246.2 359.5C243.5 355.8 239.2 337.6 236.5 330.2C233.8 322.8 226.4 307.4 224.5 300.2C222.6 293 219.8 275.6 221.4 272.8C223 269.9 233.3 277.6 237.1 277.5C240.8 277.3 248.7 269.6 251.4 271.5C254.1 273.3 257.2 285.7 258.5 292.3Z"],
+      ["Ноги", "M81.6 312.4C84.9 309.5 94.8 311 99.4 312.4C104 313.7 114.2 318.6 118.7 323.4C123.1 328.1 133 343.2 135 350.1C137.1 356.9 135.6 372.3 135 378.2C134.5 384.2 131.1 393.8 130.6 397.5C130 401.2 130.9 402.9 130.6 407.9C130.2 412.9 128.9 429.1 127.6 437.6C126.3 446.1 122.1 463.9 120.2 476.2C118.2 488.4 114.4 530.1 112.2 535.5C109.9 540.9 105.3 522.7 102.4 519.2C99.5 515.7 91.9 507.7 89 507.3C86.2 507 81.6 513.4 79.5 516.2C77.4 519 73.4 533.1 72.1 529.6C70.8 526.1 70.2 498.8 68.8 488C67.5 477.3 62.5 453.5 61.4 443.5C60.3 433.5 59 417.2 59.9 407.9C60.9 398.6 67.2 378.4 68.8 369.3C70.4 360.3 71.1 342.3 72.7 335.2C74.3 328.1 78.3 315.2 81.6 312.4Z"],
+      ["Ноги", "M198.3 335.2C199.9 342.3 200.6 360.3 202.2 369.3C203.8 378.4 210.1 398.6 211.1 407.9C212 417.2 210.7 433.5 209.6 443.5C208.5 453.5 203.5 477.3 202.2 488C200.8 498.8 200.2 526.1 198.9 529.6C197.6 533.1 193.6 519 191.5 516.2C189.4 513.4 184.8 507 182 507.3C179.1 507.7 171.5 515.7 168.6 519.2C165.7 522.7 161.1 540.9 158.8 535.5C156.6 530.1 152.8 488.4 150.8 476.2C148.9 463.9 144.7 446.1 143.4 437.6C142.1 429.1 140.8 412.9 140.4 407.9C140.1 402.9 141 401.2 140.4 397.5C139.9 393.8 136.5 384.2 136 378.2C135.4 372.3 133.9 356.9 136 350.1C138 343.2 147.9 328.1 152.3 323.4C156.8 318.6 167 313.7 171.6 312.4C176.2 311 186.1 309.5 189.4 312.4C192.7 315.2 196.7 328.1 198.3 335.2Z"],
       ["Ноги", "M77.7 517.1C80.3 515.2 86.7 524.3 89 524.2C91.4 524.2 94.5 516.8 96.4 516.8C98.4 516.8 102.7 520.4 104.5 524.2C106.2 528.1 109.2 541.5 110.4 547.4C111.6 553.2 114.2 565.2 114.2 571.1C114.3 577.1 112.5 590 111 594.9C109.5 599.7 103.2 604.5 102.4 609.7C101.6 614.9 104.6 630.3 104.5 636.4C104.3 642.5 103.4 655.8 100.9 658.7C98.4 661.6 87.8 664.2 84.6 659.6C81.3 654.9 77.1 630.8 74.8 621.6C72.4 612.4 67.2 593 65.9 586C64.5 578.9 63.8 570.9 64.1 565.2C64.4 559.4 66.5 546 68.2 540C70 534 75.1 519.1 77.7 517.1Z"],
       ["Ноги", "M202.8 540C204.5 546 206.6 559.4 206.9 565.2C207.2 570.9 206.5 578.9 205.1 586C203.8 593 198.6 612.4 196.2 621.6C193.9 630.8 189.7 654.9 186.4 659.6C183.2 664.2 172.6 661.6 170.1 658.7C167.6 655.8 166.7 642.5 166.5 636.4C166.4 630.3 169.4 614.9 168.6 609.7C167.8 604.5 161.5 599.7 160 594.9C158.5 590 156.7 577.1 156.8 571.1C156.8 565.2 159.4 553.2 160.6 547.4C161.8 541.5 164.8 528.1 166.5 524.2C168.3 520.4 172.6 516.8 174.6 516.8C176.5 516.8 179.6 524.2 182 524.2C184.3 524.3 190.7 515.2 193.3 517.1C195.9 519.1 201 534 202.8 540Z"]
     ]
@@ -2474,7 +2468,7 @@ function normalize(parsed) {
       <section class="card">
         <button class="collapse-header${ui.dataOpen ? " open" : ""}" type="button" data-action="collapse" data-data="1"><span class="set-title">Данные</span><span class="chevron">${chev("right")}</span></button>
         <div class="collapse-wrap${ui.dataOpen ? " open" : ""}"><div class="collapse-inner">
-        <button class="btn" data-ai-setup>ИИ-Помощник</button>
+        <button class="btn" data-ai-setup>ИИ-тренер</button>
 <button class="btn secondary mt-s" data-action="export">Экспорт в JSON</button>
         <button class="btn secondary mt-s" data-action="import">Импорт из JSON</button>
         <input type="file" id="importFile" accept="application/json,.json" hidden />
@@ -3363,7 +3357,7 @@ function normalize(parsed) {
     }, 180);
 
     const mine = barSessionId;
-    const url = `https://world.openfoodfacts.org/api/v2/product/${encodeURIComponent(clean)}.json?fields=product_name,product_name_ru,brands,nutriments`;
+    const url = `https://world.openfoodfacts.org/api/v2/product/${encodeURIComponent(clean)}.json?fields=product_name,product_name_ru,brands,nutriments,serving_quantity`;
     try {
       let data;
       // медленный ответ или сбой сервера: один автоматический повтор с большим ожиданием
@@ -3388,19 +3382,20 @@ function normalize(parsed) {
       if (!data || data.status !== 1 || !data.product) {
         setScanProgress(100, "Не найден");
         if ($("kScanMsg")) $("kScanMsg").textContent = `Ошибка 302: продукт ${clean} не найден в базе.`;
-        scanShow(`<button type="button" class="btn mt-s" data-k="scanManual" data-c="${esc(clean)}">Добавить вручную</button>`);
+        scanShow(`<button type="button" class="btn mt-s" data-k="scanManual" data-c="${esc(clean)}">Добавить вручную</button><button type="button" class="btn secondary mt-s" data-k="scanAi">Сфотографировать этикетку для ИИ</button>`);
         return;
       }
       const pr = data.product, nu = pr.nutriments || {};
       const name = String(pr.product_name_ru || pr.product_name || pr.brands || ("Товар " + clean)).trim().slice(0, 60);
       const kj = Number(nu.energy_100g);
         const rawKcal = nu["energy-kcal_100g"] ?? (Number.isFinite(kj) ? kj / 4.184 : undefined);
-        if (rawKcal === undefined) { setScanProgress(null); if ($("kScanMsg")) $("kScanMsg").textContent = "В базе нет КБЖУ этого продукта — добавьте вручную."; return; }
+        if (rawKcal === undefined) { setScanProgress(null); if ($("kScanMsg")) $("kScanMsg").textContent = "В базе нет КБЖУ этого продукта."; scanShow(`<button type="button" class="btn secondary mt-s" data-k="scanAi">Сфотографировать этикетку для ИИ</button>`); return; }
         const kcal = Math.max(0, Math.round(Number(rawKcal) || 0));
       const p = Math.round((Number(nu.proteins_100g) || 0) * 10) / 10;
       const f = Math.round((Number(nu.fat_100g) || 0) * 10) / 10;
       const c = Math.round((Number(nu.carbohydrates_100g) || 0) * 10) / 10;
-      kb.scanned = { code: clean, name, v: [kcal, p, f, c] };
+      const serv = Math.round(Number(pr.serving_quantity) || 0);
+      kb.scanned = { code: clean, name, v: [kcal, p, f, c], g: serv > 0 && serv <= 2000 ? serv : 0 };
       setScanProgress(100, "Готово");
       if ($("kScanMsg")) $("kScanMsg").textContent = "";
       if ($("kScanRes")) {
@@ -3644,7 +3639,7 @@ function normalize(parsed) {
     kb.edit = entry; kb.size = 0; kb.qty = 1;
     kb.food = name;
     const portion = kb.edit ? kb.edit.g : kFoods()[name][4] || kSizes(name)?.[0][1];
-    kModal(`<div class="h2">${esc(name)}</div>${kField("kGrams", "Вес, г", portion || 100)}<div class="k-chips">${(kSizes(name) || [50, 100, 150, 200].map((n) => [n + " г", n])).map(([l, n]) => `<button type="button" class="k-chip" data-k="grams" data-v="${n}">${esc(l)}</button>`).join("")}</div>${kSizes(name) ? `<div class="k-chips" style="align-items:center;justify-content:center"><button type="button" class="k-chip" style="flex:0 0 44px" data-k="qty" data-v="-1" aria-label="Меньше">−</button><span id="kQty" class="small">1 шт.</span><button type="button" class="k-chip" style="flex:0 0 44px" data-k="qty" data-v="1" aria-label="Больше">+</button></div>` : ""}${kCat(name) === "салаты" || K_SALAD.test(name) ? kSauceField() : ""}<p id="kCalc" class="small"></p><p id="kAfter" class="muted small"></p><button type="button" class="btn" data-k="put">${kb.edit ? "Сохранить" : "Добавить"}</button>${kFoods()[name] ? `<button type="button" class="btn secondary mt-s" data-k="fav">${kb.data.fav.includes(name) ? "★ В избранном" : "☆ В избранное"}</button>` : ""}`, kb.edit ? "close" : "back");
+    kModal(`<div class="h2">${esc(name)}</div>${kField("kGrams", "Вес, г", portion || 100)}<div class="k-chips">${(kSizes(name) || [50, 100, 150, 200].map((n) => [n + " г", n])).map(([l, n]) => `<button type="button" class="k-chip" data-k="grams" data-v="${n}">${esc(l)}</button>`).join("")}</div><div class="k-chips" style="align-items:center;justify-content:center"><button type="button" class="k-chip" style="flex:0 0 44px" data-k="qty" data-v="-1" aria-label="Меньше">−</button><span id="kQty" class="small">${kSizes(name) ? "1 шт." : "1 порц."}</span><button type="button" class="k-chip" style="flex:0 0 44px" data-k="qty" data-v="1" aria-label="Больше">+</button></div>${kSizes(name) ? "" : `<button type="button" class="btn secondary sm mt-s" data-k="aiPortion">Узнать вес порции у ИИ</button><p id="kAiNote" class="muted small"></p>`}${kCat(name) === "салаты" || K_SALAD.test(name) ? kSauceField() : ""}<p id="kCalc" class="small"></p><p id="kAfter" class="muted small"></p><button type="button" class="btn" data-k="put">${kb.edit ? "Сохранить" : "Добавить"}</button>${kFoods()[name] ? `<button type="button" class="btn secondary mt-s" data-k="fav">${kb.data.fav.includes(name) ? "★ В избранном" : "☆ В избранное"}</button>` : ""}`, kb.edit ? "close" : "back");
     kCalc();
     kAfter();
   }
@@ -3659,6 +3654,7 @@ function normalize(parsed) {
     $("kSauceSum").textContent = `Всего с заправкой: ккал ${Math.round(kcal(kb.food, "kGrams") + kcal(name, "kSauceG"))}`;
   }
   document.addEventListener("change", (e) => { if (e.target.id === "kSauce") kSauceSync(); });
+  document.addEventListener("input", (e) => { if (e.target.id !== "kGrams") return; kb.size = 0; kb.qty = 1; if ($("kQty")) $("kQty").textContent = kSizes(kb.food) ? "1 шт." : "1 порц."; });
   document.addEventListener("input", (e) => { if (e.target.id === "kGrams" || e.target.id === "kSauceG") kSauceSync(); });
   document.addEventListener("click", (e) => { if (e.target.closest('[data-k="grams"], [data-k="qty"]')) setTimeout(kSauceSync); });
 
@@ -3715,8 +3711,23 @@ function normalize(parsed) {
     else if (a === "grams" || a === "qty") {
       if (a === "grams") { kb.size = Number(v); kb.qty = 1; el.parentElement.querySelectorAll(".k-chip").forEach((c) => c.classList.toggle("on", c === el)); }
       else { if (!kb.size) kb.size = parseNum($("kGrams").value) || 100; kb.qty = Math.max(1, (kb.qty || 1) + Number(v)); }
-      if ($("kQty")) $("kQty").textContent = `${kb.qty} шт.`;
+      if ($("kQty")) $("kQty").textContent = `${kb.qty} ${kSizes(kb.food) ? "шт." : "порц."}`;
       $("kGrams").value = kb.size * kb.qty; kCalc(); kAfter();
+    }
+    else if (a === "scanAi") { stopBarcodeCamera(); kClose(); aiOpen(); }
+    else if (a === "aiPortion") {
+      const cfg = aiCfg(), note = $("kAiNote"), food = kb.food;
+      if (!cfg.url) { note.textContent = "Сначала подключите ИИ-Помощника в настройках."; return; }
+      el.disabled = true; note.textContent = "Спрашиваю ИИ…";
+      fetch(cfg.url, { method: "POST", headers: { "Content-Type": "application/json", "X-App-Password": cfg.pass || "", ...(cfg.key ? { "X-Giga-Key": cfg.key } : {}) }, body: JSON.stringify({ question: `Сколько граммов весит одна обычная порция или штука продукта «${food}»? Ответь только числом.` }) })
+        .then((r) => r.json()).then((j) => {
+          if (kb.food !== food || !note.isConnected) return;
+          const g = Math.round(parseFloat(String(j.answer || "").replace(",", ".").match(/\d+(\.\d+)?/)?.[0]));
+          if (!(g > 0 && g <= 2000)) throw new Error("answer");
+          kb.size = g; kb.qty = 1; $("kGrams").value = g; $("kQty").textContent = "1 порц."; kCalc(); kAfter(); kSauceSync();
+          note.textContent = `Примерно ${g} г по оценке ИИ. Проверьте по упаковке.`;
+        }).catch(() => { note.textContent = "ИИ не дал вес. Введите граммы вручную."; })
+        .finally(() => { el.disabled = false; });
     }
     else if (a === "tab") kSetTab(el.closest(".seg"), el.dataset.mode);
     else if (a === "fav") { const f = kb.data.fav, i = f.indexOf(kb.food); i < 0 ? f.push(kb.food) : f.splice(i, 1); const at = kb.edit ? kb.data.days[kb.day].indexOf(kb.edit) : -1; kSave(); if (at >= 0) kb.edit = kb.data.days[kb.day][at]; el.textContent = i < 0 ? "★ В избранном" : "☆ В избранное"; }
@@ -3738,7 +3749,7 @@ function normalize(parsed) {
       let name = p.name;
       if (kFoods()[name] && !same(kFoods()[name])) name = `${p.name} (${p.code})`;
       kb.data.hidden = kb.data.hidden.filter((n) => n !== name);
-      if (!same(kFoods()[name])) kb.data.foods[name] = [...p.v, 100];
+      if (!same(kFoods()[name])) kb.data.foods[name] = [...p.v, p.g || 100];
       if (p.code) kb.data.codes[name] = p.code; // следующий скан найдёт продукт без сети
       kSave();
       scanHide(() => kAmount(name));
@@ -4449,9 +4460,7 @@ function normalize(parsed) {
       $("libCount").textContent = filteredExercises().length;
     } else if (t.id === "progEx") {
       ui.progEx = t.value;
-    const timeNow = exById(ui.progEx)?.type === "time", card = t.closest(".card");
-    if (timeNow === !card.querySelector(".seg")) t.addEventListener("blur", () => render(), { once: true });
-    $("exTrend").innerHTML = exTrend();
+      render();
       if (!still()) drawCharts($("progEx").closest(".card"));
     } else if (t.id === "importFile") {
       if (t.files && t.files[0]) importBackup(t.files[0]);
@@ -4833,7 +4842,7 @@ function normalize(parsed) {
   document.addEventListener("click", (e) => { if (lpDone && e.target.closest('[data-action="repeat"]')) { lpDone = false; e.stopImmediatePropagation(); e.preventDefault(); } }, true);
   document.addEventListener("contextmenu", (e) => { if (e.target.closest('[data-action="repeat"]')) e.preventDefault(); });
 
-  // v18.34: ИИ-Помощник. Настройки лежат отдельно и не попадают в экспорт
+  // v18.34: ИИ-тренер. Настройки лежат отдельно и не попадают в экспорт
   const AI_KEY = "gymtrack_ai";
   const aiCfg = () => { try { return JSON.parse(localStorage.getItem(AI_KEY)) || {}; } catch (_) { return {}; } };
   const aiSummary = (n = 5) => sortedHistory().slice(0, n).map((h) => `${h.date.slice(0, 10)}: ` + (h.items || []).map((it) => `${it.name} ${(it.sets || []).map((x) => setShort(x)).join(", ")}`).join("; ")).join("\n");
@@ -4906,7 +4915,7 @@ function normalize(parsed) {
   const AI_PAIN_RE = /(^|[^а-я])(боль($|[^а-я])|боли($|[^а-я])|болью|болит|болят|болел[аои]?($|[^а-я])|болезнен|травм|потянул|надорвал|защемил|прострел)/;
   function aiGuard(t, log) {
     const s = String(t).toLowerCase().replace(/ё/g, "е");
-    if (/^\s*(а )?(ты кто|кто ты)( такой)?[\s?!.]*$/.test(s)) return { t: "Я ИИ-Помощник GymTrack, работаю на GigaChat. Помогаю с тренировками, весами и дневником питания. Могу ошибаться." };
+    if (/^\s*(а )?(ты кто|кто ты)( такой)?[\s?!.]*$/.test(s)) return { t: "Я ИИ-тренер GymTrack, работаю на GigaChat. Помогаю с тренировками, весами и дневником питания. Могу ошибаться." };
     if (AI_PAIN_RE.test(s)) return { t: AI_PAIN, pain: true };
     // продолжение разговора о боли: тот же ответ, пока не начат новый вопрос
     const last = [...log].reverse().find((x) => !x.me), topic = aiTopics(s);
@@ -5013,7 +5022,7 @@ function normalize(parsed) {
       if (!e) return "Тренировки с оценкой за эту дату не нашёл.";
       const h = hist.find((x) => x.date === e.date);
       const sets = workoutItems(h).map((it) => `• ${it.name || exById(it.exId)?.name}: ${it.sets.map((x) => x.sec ? `${x.sec} с` : `${x.weight || 0}×${x.reps}`).join(", ")}`).join("\n");
-      return `Тренировка ${dm(e.date)}${h.title ? ` «${h.title}»` : ""}: ${num(e.value).toLocaleString("ru-RU")} из 10.\n\nПочему такая оценка:\n${(e.detail || []).sort((a, b) => a.score - b.score).map((x) => `• ${x.text}`).join("\n") || "• Пока не с чем сравнить."}\n\nПодходы:\n${sets}\n\nКак считается: каждое упражнение сравнивается с последними 10 тренировками с ним (обычный уровень — около 6,5), учитываются сила, объём, рекорды и тренд.\n${e.why.map((w) => `• ${w}`).join("\n")}`;
+      return `Тренировка ${dm(e.date)}${h.title ? ` «${h.title}»` : ""}: ${num(e.value).toLocaleString("ru-RU")} из 10.\n\nПочему такая оценка: каждое упражнение сравнивается с последними 10 тренировками с ним (обычный уровень — около 6,5), учитываются сила, объём, рекорды и тренд.\n${e.why.map((w) => `• ${w}`).join("\n") || "• Всё на обычном уровне."}\n\nПодходы:\n${sets}`;
     }
     if (kind === "program") {
       const lines = item.exercises.map((id) => {
@@ -5065,7 +5074,10 @@ function normalize(parsed) {
     const span = (pts) => pts.length ? (new Date(pts[pts.length - 1][0].slice(0, 10)) - new Date(pts[0][0].slice(0, 10))) / 864e5 : 0;
     if (kind === "trend") {
       const pts = (state.bodyLog || []).filter((b) => b.type === "weight" && b.date.slice(0, 10) >= aiAgo(60)).sort((a, b) => a.date.localeCompare(b.date)).map((b) => [b.date, Number(b.value)]);
-      if (pts.length < 3 || span(pts) < 7) return sign("Для тренда нужно хотя бы 3 замера веса с разницей от недели. Добавьте их в замерах тела.");
+      const dates = [...new Set(pts.map((q) => q[0].slice(0, 10)))];
+      if (!pts.length) return sign("За последние 60 дней замеров веса нет. Добавьте их в замерах тела.");
+      if (dates.length < 2) return sign(`Замеров веса: ${pts.length}, все за ${dateLabel(dates[0]).replace(/\.$/, "")}. Для тренда нужны замеры хотя бы за два разных дня: дата выбирается при добавлении замера.`);
+      if (span(pts) < 7) { const first = pts[0][1], last = pts[pts.length - 1][1], d = last - first; return sign(`С ${dateLabel(dates[0])} по ${dateLabel(dates[dates.length - 1])}: было ${num(first)} кг, стало ${num(last)} кг (${d > 0 ? "+" : d < 0 ? "−" : ""}${num(Math.abs(d))} кг). Темп в неделю посчитаю, когда между замерами будет от 7 дней.`); }
       const k = slope(pts), dir = Math.abs(k) < 0.1 ? "держится на месте" : `${k > 0 ? "растёт" : "снижается"} примерно на ${num(Math.abs(k))} кг в неделю`;
       let food = "";
       const days = Object.keys(kb.data.days).filter((d) => d >= aiAgo(14) && d < todayISO() && kb.data.days[d].length);
@@ -5179,7 +5191,7 @@ function normalize(parsed) {
     const usedAll = new Set();
     return plan.map(([title, muscles]) => {
       const day = [];
-      for (const m of muscles.slice(0, Math.max(2, Math.round(min / 15) + 2))) {
+      for (const m of muscles.slice(0, { 30: 4, 45: 5, 60: 6 }[min])) {
         const list = state.exercises.filter((e) => e.muscle === m && fits(e) && !day.includes(e)).sort((a, b) => usedAll.has(a.id) - usedAll.has(b.id) || rank(b) - rank(a));
         if (list[0]) { day.push(list[0]); usedAll.add(list[0].id); }
       }
@@ -5214,7 +5226,7 @@ function normalize(parsed) {
       } else if (e.target.closest("[data-x]")) d.close();
     });
     d.addEventListener("close", () => d.remove());
-    document.body.append(d); d.tabIndex = -1; d.showModal(); d.focus(); check();
+    document.body.append(d); d.showModal(); check();
   }
   // «творог 200 г»: находим продукты в базе; null = пусть отвечает ИИ
   function aiEat(t) {
@@ -5223,14 +5235,14 @@ function normalize(parsed) {
     const foods = Object.entries(kFoods()).map(([n, v]) => ({ n, v, s: aiStems(n.replace("(оценка)", "")) })).filter((f) => f.s.length);
     const out = [];
     for (const part of t.replace(verb, "").split(/\s+и\s+|,\s+|\+/)) {
-      const m = part.match(/(\d+(?:[.,]\d+)?)\s*(?:грамм[а-я]*|гр|г)(?![а-яё])/i), pc = part.match(/(\d+)\s*шт[а-я]*/i), words = aiStems(part.replace(m?.[0] || "", "").replace(pc?.[0] || "", ""));
-      if (!words.length || (!m && !pc && !asked)) return null;
+      const m = part.match(/(\d+(?:[.,]\d+)?)\s*(?:грамм[а-я]*|гр|г)(?![а-яё])/i), words = aiStems(part.replace(m?.[0] || "", ""));
+      if (!words.length || (!m && !asked)) return null;
       // все слова сообщения должны быть в названии; точное название важнее похожих
       let hit = foods.filter((f) => words.every((w) => f.s.includes(w)));
-      const exact = hit.filter((f) => aiNorm(f.n) === aiNorm(part.replace(m?.[0] || "", "").replace(pc?.[0] || "", "")));
+      const exact = hit.filter((f) => aiNorm(f.n) === aiNorm(part.replace(m?.[0] || "", "")));
       if (exact.length) hit = exact;
       if (!hit.length) return null;
-      out.push(hit.slice(0, 5).map((f) => ({ name: f.n, v: f.v.slice(0, 4), g: m ? aiNum(m[1]) : (pc ? Number(pc[1]) : 1) * (f.v[4] || 100) })));
+      out.push(hit.slice(0, 5).map((f) => ({ name: f.n, v: f.v.slice(0, 4), g: m ? aiNum(m[1]) : f.v[4] || 100 })));
     }
     return out;
   }
@@ -5294,7 +5306,7 @@ function normalize(parsed) {
     let html = "";
     const more = x.more && !done.more ? `<button class="ai-more" data-act="more" data-i="${i}" style="display:block;margin:6px 0 0 auto;padding:2px 0;background:none;border:0;color:inherit;opacity:.6;font-size:13px">Расширить ответ ›</button>` : "";
     const foods = state.settings.kbju !== false ? aiFoods(x.t) : [];
-    if (foods.length) html += `<div class="ai-food">` + foods.map((f, n) => `${aiAsked(f.name, x.q) ? "" : `<div class="small">⚠️ Этого нет в вашем сообщении. Чтобы добавить, впишите граммы.</div>`}<div class="small">${esc(f.name)}. На 100 г: ккал ${f.v[0]} · Б ${f.v[1]} · Ж ${f.v[2]} · У ${f.v[3]}</div><input inputmode="decimal" value="${aiAsked(f.name, x.q) ? f.g : 0}" aria-label="Граммы">${foods.length > 1 ? `<button class="btn secondary sm mt-s" data-act="save" data-i="${i}" data-n="${n}">Запомнить продукт</button>` : ""}`).join("") + `<select aria-label="Приём пищи">${K_MEALS.map((n) => `<option${n === kMealNow() ? " selected" : ""}>${n}</option>`).join("")}</select><div class="ai-two">${btn("food", foods.length > 1 ? "Добавить всё" : "В дневник")}${foods.length === 1 ? `<button class="btn secondary sm mt-s" data-act="save" data-i="${i}" data-n="0">Запомнить продукт</button>` : ""}</div></div>`;
+    if (foods.length) html += `<div class="ai-food">` + foods.map((f, n) => `${aiAsked(f.name, x.q) ? "" : `<div class="small">⚠️ Этого нет в вашем сообщении. Чтобы добавить, впишите граммы.</div>`}<div class="small">${esc(f.name)}. На 100 г: ккал ${f.v[0]} · Б ${f.v[1]} · Ж ${f.v[2]} · У ${f.v[3]}</div><input inputmode="decimal" value="${aiAsked(f.name, x.q) ? f.g : 0}" aria-label="Граммы"><button class="btn secondary sm mt-s" data-act="save" data-i="${i}" data-n="${n}">Запомнить продукт</button>`).join("") + `<select aria-label="Приём пищи">${K_MEALS.map((n) => `<option${n === kMealNow() ? " selected" : ""}>${n}</option>`).join("")}</select>${btn("food", foods.length > 1 ? "Добавить всё" : "В дневник")}</div>`;
     const plan = aiPlan(x.t);
     if (plan.length) html += btn("plan", "Применить в тренировке");
     aiLines(x.t, "ЗАМЕНА").forEach((p, n) => { html += btn("swap", `Заменить на «${esc(p[1] || "")}»`, String(n)); });
@@ -5304,9 +5316,9 @@ function normalize(parsed) {
   function aiRun(x, el) {
     const kind = el.dataset.act, n = Number(el.dataset.n || 0);
     if (kind === "food") {
-      const row = el.closest(".ai-food"), inputs = row.querySelectorAll("input");
-      const list = aiFoods(x.t).map((f, k) => ({ f, g: parseNum(inputs[k].value || inputs[k].dataset.was) || 0 })).filter((r) => r.g > 0 && r.f.v.some((v) => v > 0));
-      if (!list.length) { toast("Сначала сохраните КБЖУ продукта и укажите граммы"); return; }
+      const row = el.parentElement, inputs = row.querySelectorAll("input");
+      const list = aiFoods(x.t).map((f, k) => ({ f, g: parseNum(inputs[k].value) || 0 })).filter((r) => r.g > 0);
+      if (!list.length) return;
       for (const { f, g } of list) (kb.data.days[todayISO()] ||= []).push({ meal: row.querySelector("select").value, name: `${f.name}, ${g} г`, g: 100, v: f.v.map((v) => Math.round(v * g / 10) / 10), quick: true });
       kSave();
     } else if (kind === "prog") {
@@ -5336,14 +5348,14 @@ function normalize(parsed) {
     (x.done ||= {})[kind + (el.dataset.n || "")] = true;
     saveState(); render();
   }
-  // только данные подключения, без чата (Профиль → ИИ-Помощник)
+  // только данные подключения, без чата (Профиль → ИИ-тренер)
   function aiSetup() {
     const c = aiCfg(), d = document.createElement("dialog");
     d.className = "card ai-box";
-    d.innerHTML = `<div class="row-between"><strong>ИИ-Помощник: подключение</strong><button class="icon-btn" data-x aria-label="Закрыть">×</button></div><input data-c="url" placeholder="Адрес функции (https://…)" value="${esc(c.url || "")}"><input data-c="pass" type="password" placeholder="Пароль функции" value="${esc(c.pass || "")}"><input data-c="key" type="password" placeholder="Свой ключ GigaChat (необязательно)" value="${esc(c.key || "")}"><p class="muted small">Сохраняется на этом устройстве.</p>`;
+    d.innerHTML = `<div class="row-between"><strong>ИИ-тренер: подключение</strong><button class="icon-btn" data-x aria-label="Закрыть">×</button></div><input data-c="url" placeholder="Адрес функции (https://…)" value="${esc(c.url || "")}"><input data-c="pass" type="password" placeholder="Пароль функции" value="${esc(c.pass || "")}"><input data-c="key" type="password" placeholder="Свой ключ GigaChat (необязательно)" value="${esc(c.key || "")}"><p class="muted small">Сохраняется на этом устройстве.</p>`;
     d.addEventListener("input", (e) => { const k = e.target.dataset.c; if (k) try { localStorage.setItem(AI_KEY, JSON.stringify({ ...aiCfg(), [k]: e.target.value.trim() })); } catch (_) {} });
     d.addEventListener("click", (e) => { e.stopPropagation(); if (e.target.closest("[data-x]")) d.close(); });
-    d.addEventListener("close", () => { if (d.contains($("toast"))) document.body.append($("toast")); d.remove(); setTimeout(() => document.activeElement?.blur(), 0); });
+    d.addEventListener("close", () => { d.remove(); setTimeout(() => document.activeElement?.blur(), 0); });
     document.body.append(d); d.showModal();
   }
   function aiOpen() {
@@ -5351,41 +5363,10 @@ function normalize(parsed) {
     const d = document.createElement("dialog");
     let log = aiLoad(), busy = false, failed = null;
     d.className = "card ai-box ai-chat";
-    d.innerHTML = `<header class="ai-head"><button class="ai-nav" data-x aria-label="Назад">‹</button><div class="ai-who"><strong>ИИ-Помощник</strong><small>GigaChat · может ошибаться</small></div><button class="ai-nav ai-trash" data-clear aria-label="Очистить чат"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4.5h6V7M6.5 7l1 12.5h9l1-12.5M10 11v5M14 11v5"/></svg></button></header>
+    d.innerHTML = `<header class="ai-head"><button class="ai-nav" data-x aria-label="Назад">‹</button><div class="ai-who"><strong>ИИ-тренер</strong><small>GigaChat · может ошибаться</small></div><button class="ai-nav ai-trash" data-clear aria-label="Очистить чат"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4.5h6V7M6.5 7l1 12.5h9l1-12.5M10 11v5M14 11v5"/></svg></button></header>
       <div class="ai-log" aria-live="polite"></div>
-      <div class="ai-quick"><button class="qq-head" data-menu aria-expanded="false"><span class="gt-sel-lbl">Быстрые вопросы</span><span class="gt-sel-chev">${chev("right")}</span></button><div class="ai-menu" hidden><button data-kind="workout">Разбор тренировки</button><button data-kind="program">Веса по программе</button><button data-kind="plan">План прогрессии</button>${state.settings.kbju !== false ? `<button data-kind="kbju">Что осталось по КБЖУ</button>` : ""}<button data-kind="today">Что тренировать сегодня</button><button data-kind="history">История упражнения</button><button data-kind="trend">Тренд веса тела</button><button data-kind="forecast">Прогноз рекорда</button><button data-kind="short">Мало времени (30 мин)</button><button data-kind="review">Разбор тренировок</button><button data-kind="weights">Веса на следующий раз</button><button data-kind="swap">Заменить упражнение</button><button data-kind="prog">Программа под цель</button><button data-kind="week">Итоги недели</button><button data-kind="stall">Где застой</button></div></div>
+      <div class="ai-quick"><button data-menu aria-expanded="false">Быстрые вопросы ▾</button><div class="ai-menu" hidden><button data-kind="workout">Разбор тренировки</button><button data-kind="program">Веса по программе</button><button data-kind="plan">План прогрессии</button>${state.settings.kbju !== false ? `<button data-kind="kbju">Что осталось по КБЖУ</button>` : ""}<button data-kind="today">Что тренировать сегодня</button><button data-kind="history">История упражнения</button><button data-kind="trend">Тренд веса тела</button><button data-kind="forecast">Прогноз рекорда</button><button data-kind="short">Мало времени (30 мин)</button><button data-kind="review">Разбор тренировок</button><button data-kind="weights">Веса на следующий раз</button><button data-kind="swap">Заменить упражнение</button><button data-kind="prog">Программа под цель</button><button data-kind="week">Итоги недели</button><button data-kind="stall">Где застой</button></div></div>
       <div class="ai-send"><label class="ai-round" aria-label="Фото еды">+<input type="file" accept="image/*" hidden></label><textarea rows="1" placeholder="Сообщение" aria-label="Сообщение"></textarea><button class="ai-round go" data-send aria-label="Отправить">↑</button></div>`;
-    d.querySelector(".ai-quick").addEventListener("touchmove", (e) => { const m = e.target.closest(".ai-menu"); if (e.cancelable && (!m || m.scrollHeight <= m.clientHeight + 1)) e.preventDefault(); }, { passive: false, capture: true });
-    const pickers = () => d.querySelectorAll(".ai-log .ai-msg").forEach((msg) => {
-      const opts = [...msg.querySelectorAll(":scope > button:is([data-run],[data-hist],[data-build],[data-mg],[data-pick],[data-swap],[data-own],[data-act=swap],[data-act=prog])")];
-      if (!opts.length) return;
-      const w = document.createElement("div");
-      w.className = "gt-sel ai-pick";
-      w.innerHTML = `<button type="button" class="gt-sel-head" aria-expanded="false"><span class="gt-sel-lbl">Выбрать</span><span class="gt-sel-right"><span class="gt-sel-chev">${chev("right")}</span></span></button><div class="gt-sel-panel"><div class="gt-sel-inner"><div class="gt-sel-list"></div></div></div>`;
-      opts[0].before(w);
-      opts.forEach((b) => { const title = b.dataset.act === "prog" && b.previousElementSibling?.querySelector("strong"); if (title) b.textContent = `Сохранить «${title.textContent}»`; b.className = "gt-sel-opt"; w.querySelector(".gt-sel-list").append(b); });
-      msg.querySelectorAll(":scope > br").forEach((x) => x.remove());
-      w.firstElementChild.addEventListener("click", (ev) => {
-        ev.stopPropagation();
-        w.firstElementChild.setAttribute("aria-expanded", String(w.classList.toggle("open")));
-      });
-      enhanceSelects(msg);
-    });
-    d.addEventListener("click", (ev) => {
-      const head = ev.target.closest(".ai-log .gt-sel-head");
-      if (!head) return;
-      const w = head.closest(".gt-sel"), list = w.querySelector(".gt-sel-list");
-      setTimeout(() => {
-        if (!w.classList.contains("open")) return;
-        const rows = list.children, fifth = rows[4];
-        list.style.maxHeight = fifth ? `${fifth.getBoundingClientRect().bottom - rows[0].getBoundingClientRect().top + 6}px` : "none";
-        setTimeout(() => {
-          const over = w.getBoundingClientRect().bottom - d.querySelector(".ai-quick").getBoundingClientRect().top + 12;
-          if (over > 0) d.querySelector(".ai-log").scrollBy({ top: over, behavior: "smooth" });
-        }, 120);
-      }, 380);
-    }, true);
-    new MutationObserver(pickers).observe(d, { childList: true, subtree: true });
     document.body.append(d); d.tabIndex = -1; d.showModal(); d.focus();
     document.documentElement.classList.add("ai-page");
     const box = d.querySelector(".ai-log"), area = d.querySelector("textarea");
@@ -5393,11 +5374,10 @@ function normalize(parsed) {
     const leave = () => { if (d.classList.contains("leaving")) return; d.classList.add("leaving"); setTimeout(() => d.close(), 240); };
     const draw = (fresh) => {
       box.innerHTML = log.map((x, i) => {
-        return `<div class="ai-msg${x.me ? " me" : ""}${fresh && i === log.length - 1 ? " in" : ""}">${esc(x.me ? x.t : x.t.replace(/\*\*|^#+ /gm, "").replace(/^\s*(КБЖУ|ПЛАН|ЗАМЕНА|ПРОГРАММА):.*\|.*$/gmi, "").replace(/\n\s*\n(\s*\n)+/g, "\n\n").trim())}${x.me ? "" : aiActions(x, i)}${x.sent || x.src ? `<details class="muted small" style="margin-top:6px"><summary>Что отправлено</summary><div style="white-space:pre-wrap;user-select:text;-webkit-user-select:text">${x.sent ? `Отвечал ИИ. Ему отправлено:\n\n${esc(x.sent)}` : "Отвечало приложение по формуле, в ИИ ничего не отправлялось."}</div></details>` : ""}</div>`;
+        return `<div class="ai-msg${x.me ? " me" : ""}${fresh && i === log.length - 1 ? " in" : ""}">${esc(x.me ? x.t : x.t.replace(/\*\*|^#+ /gm, "").replace(/^\s*(КБЖУ|ПЛАН|ЗАМЕНА|ПРОГРАММА):.*\|.*$/gmi, "").trim())}${x.me ? "" : aiActions(x, i)}${x.sent || x.src ? `<details class="muted small" style="margin-top:6px"><summary>Что отправлено</summary><div style="white-space:pre-wrap;user-select:text;-webkit-user-select:text">${x.sent ? `Отвечал ИИ. Ему отправлено:\n\n${esc(x.sent)}` : "Отвечало приложение по формуле, в ИИ ничего не отправлялось."}</div></details>` : ""}</div>`;
       }).join("") || `<p class="muted small">Спросите о тренировках или еде.</p>`;
       if (busy) box.insertAdjacentHTML("beforeend", `<div class="ai-msg wait">Думаю…</div>`);
       if (failed) box.insertAdjacentHTML("beforeend", `<div class="ai-msg">${esc(failed.why)}<br><button class="btn sm mt-s" data-retry>Повторить</button></div>`);
-      enhanceSelects(box);
       box.scrollTop = box.scrollHeight;
     };
     const push = (t, me) => { log.push({ t, me }); log = log.slice(-40); aiStore(log); draw(true); };
@@ -5412,27 +5392,20 @@ function normalize(parsed) {
       const cfg = aiCfg();
       if (busy) return false;
       if (!extra && guarded(shown, image ? shown : question)) return true;
-      if (!/^https:/.test(cfg.url || "")) {
-        const food = extra.startsWith("КБЖУ-запрос") && question.match(/^КБЖУ (.+) (\d+(?:\.\d+)?) г$/);
-        push(shown, true);
-        push(food ? `«${food[1]}» нет в вашей базе, а ИИ не подключён. Нажмите «Запомнить продукт» и впишите значения с этикетки.\nКБЖУ: ${food[1]} | 0 | 0 | 0 | 0 | ${food[2]}` : "Подключите помощника: Профиль → «ИИ-Помощник».", false);
-        if (food) { log[log.length - 1].q = shown; aiStore(log); draw(); }
-        area.value = ""; return false; }
+      if (!/^https:/.test(cfg.url || "")) { push("Подключите тренера: Профиль → «ИИ-тренер».", false); return false; }
       busy = true; failed = null;
       if (again) draw(); else push(shown, true);
       const wide = extra.startsWith("Расчёт приложения");
-      const foodQ = extra.startsWith("КБЖУ-запрос");
       const isProg = !wide && /(состав|созда|придума|сделай)[^.?!]*пр[ао]грамм/i.test(question);
       const isSwap = !wide && /замен/i.test(question);
       const isPlan = !wide && !isProg && !isSwap && /(^|[^а-яё])вес(а|ов)?([^а-яё]|$)|рабоч|на следующ|на завтраш/i.test(question);
       if (isPlan && !extra) extra = aiProgram(question) || "Программы пользователя: " + state.programs.map((p) => p.name).join("; ");
       if (isProg && !extra) extra = "Названия бери только из списка: " + state.exercises.map((e) => e.name).join("; ");
       if (!extra && !isPlan && !isProg) extra = aiKnown(question);
-      let rule = wide ? "Не пересчитывай и не повторяй ответ. Перепроверь данные, дополни ответ и сделай детализированный анализ: подробно опиши каждый минус и каждый плюс. Если меняешь замену, пиши строкой ЗАМЕНА: старое | новое" : isProg ? "На каждый день напиши строку: ПРОГРАММА: название | упражнение; упражнение"
+      let rule = wide ? "Расширь расчёт приложения: объясни почему и дай 2–3 конкретных совета. Если меняешь замену, пиши строкой ЗАМЕНА: старое | новое" : isProg ? "На каждый день напиши строку: ПРОГРАММА: название | упражнение; упражнение"
         : isSwap ? "Каждую замену напиши строкой: ЗАМЕНА: старое | новое"
         : isPlan ? "На каждое упражнение напиши только одну строку вида: Название: вес×повторы, вес×повторы, вес×повторы. Названия не меняй."
         : "";
-      if (foodQ) rule = "";
       // вопрос, правило и данные идут первыми: функция обрезает длинный текст с конца
       // продолжение: уточнение или ответ на вопрос тренера; тогда берём 3 прошлые пары реплик
       const before = log.slice(0, -1), lastAi = [...before].reverse().find((x) => !x.me)?.t || "";
@@ -5494,12 +5467,10 @@ function normalize(parsed) {
       const steps = [["Какая цель?", Object.entries(AI_GOALS).map(([k, g]) => [k, g[0]])], ["Сколько дней в неделю?", [[2, "2"], [3, "3"], [4, "4"]]], ["Что есть из инвентаря?", [["gym", "Зал"], ["home", "Гантели и свой вес"]]], ["Сколько времени на тренировку?", [[30, "30 мин"], [45, "45 мин"], [60, "60 мин"]]]];
       const [title, list] = steps[v.length];
       box.querySelector("[data-wizard]")?.remove();
-      box.insertAdjacentHTML("beforeend", `<div class="ai-msg" data-wizard>${title}${list.map(([k, n]) => `<br><button class="btn secondary sm mt-s" data-build="${[...v, k].join(",")}">${n}</button>`).join("")}${v.length ? "" : `<br><button class="btn secondary sm mt-s" data-own>Своя цель (ИИ)</button>`}${v.length === 3 ? `<div class="ai-min"><input inputmode="numeric" placeholder="Своё время, мин" aria-label="Своё время в минутах"><button class="btn sm" data-min="${v.join(",")}">Готово</button></div>` : ""}</div>`);
+      box.insertAdjacentHTML("beforeend", `<div class="ai-msg" data-wizard>${title}${list.map(([k, n]) => `<br><button class="btn secondary sm mt-s" data-build="${[...v, k].join(",")}">${n}</button>`).join("")}${v.length ? "" : `<br><button class="btn secondary sm mt-s" data-own>Своя цель (ИИ)</button>`}</div>`);
       box.scrollTop = box.scrollHeight;
     };
     const reply = (shown, t, q = shown) => { failed = null; push(shown, true); push(t, false); log[log.length - 1].more = q; log[log.length - 1].src = "app"; aiStore(log); draw(); };
-    box.addEventListener("focusin", (e) => { const i = e.target.closest(".ai-food input"); if (i) { i.dataset.was = i.value; i.value = ""; } });
-    box.addEventListener("focusout", (e) => { const i = e.target.closest(".ai-food input"); if (i && !i.value.trim()) i.value = i.dataset.was || ""; });
     box.addEventListener("change", (e) => {
       const el = e.target.closest("[data-other]"), ex = el && exById(el.value);
       if (!ex) return;
@@ -5520,20 +5491,10 @@ function normalize(parsed) {
       if (act) { const x = log[Number(act.dataset.i)]; if (x) { aiRun(x, act); aiStore(log); draw(); } return; }
       if (e.target.closest("[data-retry]") && failed) { ask(...failed.args); return; }
       if (e.target.closest("[data-own]")) { box.querySelector("[data-wizard]")?.remove(); area.value = "Составь программу тренировок. Цель: "; area.focus(); return; }
-      const mb = e.target.closest("[data-min]");
-      if (mb) {
-        const [goal, days, place] = mb.dataset.min.split(","), min = Math.round(parseNum(mb.previousElementSibling.value) || 0);
-        if (min < 10 || min > 240) { toast("Введите от 10 до 240 минут"); return; }
-        push(mb.closest(".ai-msg").firstChild.textContent, false);
-        reply(`Программа: ${AI_GOALS[goal][0]}, ${days} дн., ${min} мин`, aiBuildText(goal, Number(days), place, min), `Составь программу тренировок. Цель: ${AI_GOALS[goal][0]}, ${days} раза в неделю`);
-        return;
-      }
       const bb = e.target.closest("[data-build]");
       if (bb) {
         const [goal, days, place, min] = bb.dataset.build.split(",");
-        const asked = bb.closest(".ai-msg").firstChild.textContent;
-        push(asked, false);
-        if (!min) { push(bb.textContent, true); buildStep(bb.dataset.build.split(",")); }
+        if (!min) buildStep(bb.dataset.build.split(","));
         else reply(`Программа: ${AI_GOALS[goal][0]}, ${days} дн., ${min} мин`, aiBuildText(goal, Number(days), place, Number(min)), `Составь программу тренировок. Цель: ${AI_GOALS[goal][0]}, ${days} раза в неделю`);
         return;
       }
@@ -5542,10 +5503,7 @@ function normalize(parsed) {
         const used = {};
         state.history.forEach((h) => (h.items || []).forEach((it) => { used[it.exId] = (used[it.exId] || 0) + 1; }));
         const list = state.exercises.filter((x) => x.muscle === mg.dataset.mg).sort((a, b) => (used[b.id] || 0) - (used[a.id] || 0));
-        const g = mg.dataset.mg, found = list;
-        push("На какую группу мышц?", false); push(g, true);
-        box.insertAdjacentHTML("beforeend", `<div class="ai-msg">${esc(g)}: сначала те, что вы делаете чаще.${found.map((x) => `<br><button class="btn secondary sm mt-s" data-hist="${esc(x.id)}" data-as="history">${esc(x.name)}</button>`).join("") || "<br>Упражнений пока нет."}</div>`);
-        box.scrollTop = box.scrollHeight;
+        mg.closest(".ai-msg").innerHTML = `${esc(mg.dataset.mg)}: сначала те, что вы делаете чаще.${list.map((x) => `<br><button class="btn secondary sm mt-s" data-hist="${esc(x.id)}" data-as="history">${esc(x.name)}</button>`).join("") || "<br>Упражнений пока нет."}`;
         return;
       }
       const nx = e.target.closest("[data-nx]");
@@ -5572,28 +5530,13 @@ function normalize(parsed) {
       const menu = d.querySelector(".ai-menu"), toggle = d.querySelector("[data-menu]");
       menu.hidden = e.target.closest("[data-menu]") ? !menu.hidden : true;
       toggle.setAttribute("aria-expanded", String(!menu.hidden));
-    d.querySelector(".ai-quick").classList.toggle("open", !menu.hidden);
       const q = e.target.closest("[data-q]");
       if (q) { if (aiAskLocal(q.dataset.q)?.[0] === "least") reply(q.dataset.q, aiLeast()); else ask(q.dataset.q, q.dataset.q); }
       const k = e.target.closest("[data-kind]");
       if (k && !busy) quick(k.dataset.kind);
       const t = area.value.trim();
       if (!e.target.closest("[data-send]") || !t || busy) return;
-      const fm = t.match(/^(?:я\s+съела?|съела?|кбжу|калорийность|добавь|добавить|запиши)\s*[:\s]\s*(.+)$/i);
-    if (fm && state.settings.kbju !== false && !/таймер|упражнен|программ|подход|жим|тяг|присед|\d\s*кг(?![а-яё])/i.test(t) && !/\s+и\s+|,\s|\+/.test(fm[1]) && !aiEat(t)) {
-      const grams = parseNum(fm[1].match(/(\d+(?:[.,]\d+)?)\s*(?:г|гр|грамм[а-я]*)(?![а-яё])/i)?.[1]) || 100;
-      const name = fm[1].replace(/\d+(?:[.,]\d+)?\s*(?:г|гр|грамм[а-я]*)(?![а-яё])/i, "").replace(/(^|\s)(в\s+кбжу|в\s+дневник|кбжу)(?=\s|$)/gi, " ").replace(/\s+/g, " ").trim();
-      const norm = (s) => s.toLowerCase().replace(/ё/g, "е").replace(/[^a-zа-я0-9 ]/g, "").trim();
-      const own = Object.entries(kFoods()).find(([n]) => norm(n) === norm(name));
-      area.value = "";
-      if (own) {
-        const [n, v] = own;
-        reply(t, `${n}, ${grams} г (из вашей базы): ${v.slice(0, 4).map((x) => Math.round(x * grams / 10) / 10).join(" / ")} (ккал / Б / Ж / У). Добавить в дневник или запомнить?\nКБЖУ: ${n} | ${v.slice(0, 4).join(" | ")} | ${grams}`, `${t} ${n} ${grams} г`);
-        log[log.length - 1].more = ""; aiStore(log); draw();
-      } else ask(t, `КБЖУ ${name} ${grams} г`, undefined, `КБЖУ-запрос. Не переспрашивай. Ответь одной строкой: КБЖУ: ${name} | ккал | белки | жиры | углеводы | ${grams} (значения на 100 г, средние для этого продукта)`);
-      return;
-    }
-    if (guarded(t, t)) { area.value = ""; return; }
+      if (guarded(t, t)) { area.value = ""; return; }
       const rest = aiRestSec(t);
       if (rest) {
         reply(t, `Таймер отдыха: ${clock(rest)}`); log[log.length - 1].more = ""; aiStore(log); draw();
@@ -5611,9 +5554,7 @@ function normalize(parsed) {
       if (pm) {
         const w = pm[1].toLowerCase(), g = GROUPS.find((x) => w.includes(x.toLowerCase().slice(0, Math.max(3, x.length - 2))));
         push(t, true); area.value = "";
-        const found = !g && pm[1].trim() ? pvFind(state.exercises, pm[1]).slice(0, 8) : [];
-      if (g) pickGroup(g);
-      else if (found.length) { box.insertAdjacentHTML("beforeend", `<div class="ai-msg">Нашёл по запросу «${esc(pm[1])}». Выберите, чтобы посмотреть историю.${found.map((x) => `<br><button class="btn secondary sm mt-s" data-hist="${esc(x.id)}" data-as="history">${esc(x.name)}</button>`).join("")}</div>`); box.scrollTop = box.scrollHeight; }
+        if (g) pickGroup(g);
         else { box.insertAdjacentHTML("beforeend", `<div class="ai-msg">На какую группу мышц?${GROUPS.map((x) => `<br><button class="btn secondary sm mt-s" data-mg="${esc(x)}">${esc(x)}</button>`).join("")}</div>`); box.scrollTop = box.scrollHeight; }
         return;
       }
@@ -5656,7 +5597,7 @@ function normalize(parsed) {
         const titles = { plan: "План прогрессии", history: "История", forecast: "Прогноз", swap: "Замена" };
         const say = (html) => { push(t, true); area.value = ""; box.insertAdjacentHTML("beforeend", `<div class="ai-msg">${html}</div>`); box.scrollTop = box.scrollHeight; };
         const btns = (as, items, label) => items.slice(0, 8).map((x) => `<br><button class="btn secondary sm mt-s" data-hist="${esc(x.id)}" data-as="${as}">${esc(label || x.name)}</button>`).join("");
-        if (group && !/курин|индейк|индюш|филе/.test(q) && (!kind || kind === "pick" || !list.length)) { push(t, true); area.value = ""; pickGroup(group); return; }
+        if (group && (!kind || kind === "pick" || !list.length)) { push(t, true); area.value = ""; pickGroup(group); return; }
         if (kind && kind !== "pick") {
           if (list.length === 1) {
             const x = list[0], r = aiLocal(kind, { exId: x.id, name: x.name, muscle: x.muscle, target: Number(q.match(/(?:^| )(\d{2,3})(?= |$)/)?.[1]) || 0 });
@@ -5722,7 +5663,7 @@ function normalize(parsed) {
       start = null;
       if (dx > 80 && dy < dx / 2) leave();
     });
-    d.addEventListener("cancel", (e) => { e.preventDefault(); if (e.target !== d) { e.stopPropagation(); return; } leave(); });
+    d.addEventListener("cancel", (e) => { e.preventDefault(); leave(); });
     d.addEventListener("close", () => {
       vv?.removeEventListener("resize", fit); vv?.removeEventListener("scroll", fit);
       d.remove();
