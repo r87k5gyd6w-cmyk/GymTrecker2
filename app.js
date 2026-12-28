@@ -2,7 +2,7 @@
   const GT_EASE = "cubic-bezier(0.4, 0, 0.2, 1)";
   const GT_DUR = 450;
   // номер версии берётся из адреса app.js?v=…, тот же, что на заставке
-  const APP_VER = document.currentScript?.src.split("?v=")[1] || "";
+  const APP_VER = document.currentScript?.src.split("?v=")[1] || "21.1";
   const GT_DUR_FAST = 300;
 
 (() => {
@@ -1457,11 +1457,22 @@ function normalize(parsed) {
 
   /* ----------------------------- Экран: Программы ----------------------------- */
 
+  function pvTok(s) { return String(s).toLowerCase().replace(/ё/g, "е").replace(/[^a-zа-я0-9]+/g, " ").trim().split(" ").filter(Boolean); }
+  function pvFind(list, query) {
+    const q = pvTok(query); if (!q.length) return list;
+    const scored = list.map((e) => {
+      const n = pvTok(`${e.name} ${e.tags || ""}`);
+      return [e, q.filter((w) => /^\d+$/.test(w) ? n.includes(w) : n.some((x) => x.startsWith(w.length >= 4 ? w.slice(0, Math.max(3, w.length - 2)) : w))).length];
+    });
+    const full = scored.filter((x) => x[1] === q.length);
+    if (full.length) return full.map((x) => x[0]);
+    const nums = q.filter((w) => /^\d+$/.test(w)), best = Math.max(0, ...scored.map((x) => x[1]));
+    return best && best * 2 >= q.length ? scored.filter(([e, c]) => c === best && nums.every((w) => pvTok(e.name).includes(w))).map((x) => x[0]) : [];
+  }
   function filteredExercises() {
     const q = ui.search.trim().toLowerCase();
-    return state.exercises
-      .filter((e) => ui.muscle === "all" || e.muscle === ui.muscle)
-      .filter((e) => !q || e.name.toLowerCase().includes(q))
+    return pvFind(state.exercises.filter((e) => ui.muscle === "all" || e.muscle === ui.muscle), q)
+      .slice()
       .sort((a, b) => a.name.localeCompare(b.name, "ru"));
   }
 
@@ -1470,6 +1481,8 @@ function normalize(parsed) {
       ${sharesEditor(e.shares || defShares(e.name) || [])}
       <label class="field-label" for="edName">Название</label>
       <input id="edName" type="text" value="${esc(e.name)}" />
+      <label class="field-label" for="edTags">Теги для поиска</label>
+      <input id="edTags" type="text" value="${esc(e.tags || "")}" placeholder="наклон верх груди" />
       <label class="field-label" for="edMuscle">Группа мышц</label>
       <select id="edMuscle">${GROUPS.map((g) => `<option ${g === e.muscle ? "selected" : ""}>${g}</option>`).join("")}</select>
       <label class="field-label" for="edType">Тип</label>
@@ -4199,6 +4212,7 @@ function normalize(parsed) {
         else ex.shares = shares;
         ex.name = name;
         ex.muscle = $("edMuscle").value;
+        ex.tags = $("edTags").value.replace(/#/g, "").trim();
         ex.type = $("edType").value;
         ex.coeff = coeff;
         // обновляем упражнение в текущей тренировке (уже введённые подходы не меняются)
@@ -4346,7 +4360,7 @@ function normalize(parsed) {
     }
     if (t.id === "recSearch") {
       ui.recSearch = t.value;
-      document.querySelectorAll("[data-rec]").forEach((c) => { c.hidden = !c.dataset.rec.includes(t.value.trim().toLowerCase()); });
+      document.querySelectorAll("[data-rec]").forEach((c) => { c.hidden = !pvFind([{ name: c.dataset.rec }], t.value).length; });
       return;
     }
     if (t.id === "pickSearch") {
@@ -4892,7 +4906,26 @@ function normalize(parsed) {
     return null;
   }
   // «таймер 2 минуты», «отдых 90 сек»: секунды или 0, если это не просьба о таймере
+  function pvNum(s) {
+    const W = { "полторы": 90, "полминуты": 30, "один": 1, "одну": 1, "одна": 1, "два": 2, "две": 2, "три": 3, "четыре": 4, "пять": 5, "шесть": 6, "семь": 7, "восемь": 8, "девять": 9, "десять": 10, "пятнадцать": 15, "двадцать": 20, "тридцать": 30, "сорок": 40, "пятьдесят": 50, "шестьдесят": 60, "девяносто": 90 };
+    s = s.replace(/ё/g, "е").replace(/полторы минуты/, "90 секунд").replace(/полминуты/, "30 секунд");
+    s = s.replace(/(двадцать|тридцать|сорок|пятьдесят) (одну|один|две|два|три|четыре|пять|шесть|семь|восемь|девять)(?= |$)/, (_, a, b) => W[a] + W[b]);
+    s = s.replace(/[а-я]+/g, (w) => W[w] ?? w);
+    return s.replace(/(таймер|отдых|на) (минуту|минутку)/, "$1 1 минуту");
+  }
   function aiRestSec(t) {
+    const q = pvNum(String(t).toLowerCase().trim()).replace(/[.!]+$/, "").match(/^(?:(?:поставь|установи|запусти|включи|засеки)\s+)?(?:таймер|отдых)(?:\s+отдыха)?(?:\s*:)?(?:\s+на)?\s*(.*)$/);
+    if (!q) return 0;
+    const v = q[1].trim();
+    if (!v) return 90;
+    let m = v.match(/^(\d{1,2}):([0-5]\d)$/);
+    if (m) return Math.min(3600, m[1] * 60 + +m[2]);
+    m = v.match(/^(\d{1,3})\s*(мин[а-я]*|м)?(?:\s*(?:и\s+)?(\d{1,2})\s*(?:сек[а-я]*|с)?)?$/);
+    if (m && (m[2] || !m[3])) return Math.min(3600, m[2] || +m[1] <= 10 ? m[1] * 60 + +(m[3] || 0) : +m[1]);
+    m = v.match(/^(\d{1,4})\s*(?:сек[а-я]*|с)$/);
+    return m ? Math.min(3600, +m[1]) : 0;
+  }
+  function pvOld(t) {
     const m = String(t).toLowerCase().trim().match(/^(?:(?:поставь|запусти|включи|засеки)\s+)?(?:таймер|отдых)(?:\s+отдыха)?(?:\s+на)?(?:\s+(\d{1,3})\s*(сек[а-я]*|с|мин[а-я]*|м)?)?[.!]?$/);
     if (!m) return 0;
     const n = Number(m[1] || 90);
@@ -5445,6 +5478,16 @@ function normalize(parsed) {
         else reply(`Программа: ${AI_GOALS[goal][0]}, ${days} дн., ${min} мин`, aiBuildText(goal, Number(days), place, Number(min)), `Составь программу тренировок. Цель: ${AI_GOALS[goal][0]}, ${days} раза в неделю`);
         return;
       }
+      const mg = e.target.closest("[data-mg]");
+      if (mg) {
+        const used = {};
+        state.history.forEach((h) => (h.items || []).forEach((it) => { used[it.exId] = (used[it.exId] || 0) + 1; }));
+        const list = state.exercises.filter((x) => x.muscle === mg.dataset.mg).sort((a, b) => (used[b.id] || 0) - (used[a.id] || 0));
+        mg.closest(".ai-msg").innerHTML = `${esc(mg.dataset.mg)}: сначала те, что вы делаете чаще.${list.map((x) => `<br><button class="btn secondary sm mt-s" data-hist="${esc(x.id)}" data-as="history">${esc(x.name)}</button>`).join("") || "<br>Упражнений пока нет."}`;
+        return;
+      }
+      const nx = e.target.closest("[data-nx]");
+      if (nx) { const x = exById(nx.dataset.nx); if (x) nx.closest(".ai-msg").innerHTML = `«${esc(x.name)}»: что показать?${[["plan", "План прогрессии"], ["history", "История"], ["forecast", "Прогноз"], ["swap", "Замена"]].map(([k, n]) => `<br><button class="btn secondary sm mt-s" data-hist="${esc(x.id)}" data-as="${k}">${n}</button>`).join("")}`; return; }
       const pk = e.target.closest("[data-pick]");
       if (pk) { const f = JSON.parse(pk.dataset.pick); reply(f.name, aiEatText([f])); return; }
       const run = e.target.closest("[data-run]");
@@ -5455,7 +5498,7 @@ function normalize(parsed) {
         return;
       }
       const hb = e.target.closest("[data-hist]");
-      if (hb) { const ex = exById(hb.dataset.hist), name = ex?.name || hb.textContent; reply(`${{ forecast: "Прогноз", plan: "План прогрессии" }[hb.dataset.as] || "История"}: ${name}`, aiLocal(hb.dataset.as, { exId: hb.dataset.hist, name })); return; }
+      if (hb) { const ex = exById(hb.dataset.hist), name = ex?.name || hb.textContent; reply(`${{ forecast: "Прогноз", plan: "План прогрессии", swap: "Замена" }[hb.dataset.as] || "История"}: ${name}`, aiLocal(hb.dataset.as, { exId: hb.dataset.hist, name })); return; }
       const sw = e.target.closest("[data-swap]");
       if (sw) {
         const it = state.activeWorkout?.items[Number(sw.dataset.swap)];
@@ -5477,20 +5520,79 @@ function normalize(parsed) {
       const rest = aiRestSec(t);
       if (rest) {
         reply(t, `Таймер отдыха: ${clock(rest)}`); log[log.length - 1].more = ""; aiStore(log); draw();
-        clearInterval(aiRestTimer); d.querySelector("[data-rest]")?.remove();
-        const bar = document.createElement("button"), end = Date.now() + rest * 1000;
-        bar.type = "button"; bar.dataset.rest = "";
-        d.querySelector(".ai-quick").before(bar);
-        const tick = () => {
-          const left = Math.ceil((end - Date.now()) / 1000);
-          bar.textContent = left > 0 ? `Отдых ${clock(left)} · нажмите, чтобы отменить` : "Отдых окончен, пора к подходу";
-          if (left > 0) return;
-          clearInterval(aiRestTimer); navigator.vibrate?.(300);
-          if (!d.isConnected) toast("Отдых окончен, пора к подходу");
-        };
-        bar.onclick = (ev) => { ev.stopPropagation(); clearInterval(aiRestTimer); bar.remove(); };
-        aiRestTimer = setInterval(tick, 500); tick();
+        window.pvTimer(rest);
         area.value = ""; return;
+      }
+      const pickGroup = (g) => {
+        const used = {};
+        state.history.forEach((h) => (h.items || []).forEach((it) => { used[it.exId] = (used[it.exId] || 0) + 1; }));
+        const list = state.exercises.filter((x) => x.muscle === g).sort((a, b) => (used[b.id] || 0) - (used[a.id] || 0));
+        box.insertAdjacentHTML("beforeend", `<div class="ai-msg">${list.length ? `${esc(g)}: сначала те, что вы делаете чаще. Нажмите, чтобы посмотреть историю.` : "В этой группе пока нет упражнений."}${list.map((x) => `<br><button class="btn secondary sm mt-s" data-hist="${esc(x.id)}" data-as="history">${esc(x.name)}</button>`).join("")}</div>`);
+        box.scrollTop = box.scrollHeight;
+      };
+      const pm = t.match(/^(?:подбер|подобр)[а-яё]*\s+упражнени[ея](?:\s+на)?\s*:?\s*(.*)$/i);
+      if (pm) {
+        const w = pm[1].toLowerCase(), g = GROUPS.find((x) => w.includes(x.toLowerCase().slice(0, Math.max(3, x.length - 2))));
+        push(t, true); area.value = "";
+        if (g) pickGroup(g);
+        else { box.insertAdjacentHTML("beforeend", `<div class="ai-msg">На какую группу мышц?${GROUPS.map((x) => `<br><button class="btn secondary sm mt-s" data-mg="${esc(x)}">${esc(x)}</button>`).join("")}</div>`); box.scrollTop = box.scrollHeight; }
+        return;
+      }
+      const sm = t.match(/^замен[а-яё]*(?:\s+упражнени[ея])?\s*:?\s+(.+)$/i);
+      if (sm && !/ на /.test(sm[1])) {
+        const list = pvFind(state.exercises, sm[1]).slice(0, 6);
+        if (list.length === 1) { const x = list[0], r = aiLocal("swap", { exId: x.id, name: x.name, muscle: x.muscle }); if (r) { reply(t, r); area.value = ""; return; } }
+        else if (list.length) {
+          push(t, true); area.value = "";
+          box.insertAdjacentHTML("beforeend", `<div class="ai-msg">Какое упражнение заменить?${list.map((x) => `<br><button class="btn secondary sm mt-s" data-hist="${esc(x.id)}" data-as="swap">${esc(x.name)}</button>`).join("")}</div>`);
+          box.scrollTop = box.scrollHeight; return;
+        }
+      }
+      const nl = t.toLowerCase().replace(/ё/g, "е");
+      if (nl.length <= 100 && !/программ|боль|болит|травм|почему|зачем|техник|как (делать|правильно)|калори|белк|съел|кбжу|таймер/.test(nl)) {
+        const ROWS = ["йцукенгшщзхъ", "фывапролджэ", "ячсмитьбю"], pos = {};
+        ROWS.forEach((r, y) => [...r].forEach((c, x) => { pos[c] = [x + y * 0.5, y]; }));
+        const near = (a, b) => pos[a] && pos[b] && Math.hypot(pos[a][0] - pos[b][0], pos[a][1] - pos[b][1]) < 1.6;
+        // 1 ошибка: соседняя клавиша, пропуск, лишняя буква или перестановка
+        const slip = (a, b) => {
+          if (Math.abs(a.length - b.length) > 1) return false;
+          let i = 0; while (i < a.length && a[i] === b[i]) i++;
+          if (a.length === b.length) return a.slice(i + 1) === b.slice(i + 1) ? near(a[i], b[i]) || a.length > 4 : a[i] === b[i + 1] && a[i + 1] === b[i] && a.slice(i + 2) === b.slice(i + 2);
+          return a.length > 3 && b.length > 3 && (a.slice(i + 1) === b.slice(i) || a.slice(i) === b.slice(i + 1));
+        };
+        const vocab = ["план", "прогрессии", "прогрессия", "прогрессивный", "прогресс", "прогноз", "история", "рекорд", "прошлый", "результат", "заменить", "замени", "замена", "вместо", "подбери", "подбор", "упражнение", "упражнения", "прибавить", "увеличить", "силе", "накачать", "жим", "жима", "жиме", "тяга", "тяги", "бицепс", "трицепс", "грудь", "спина", "ноги", "плечи", "пресс", "предплечье", ...state.exercises.flatMap((e) => pvTok(`${e.name} ${e.tags || ""}`))];
+        const stop = /^(хочу|мне|для|как|что|чем|дай|надо|нужно|покажи|сделай|построй|мой|моя|мои|все|еще|это|под|при|или)$/;
+        const tok = pvTok(nl).map((w) => stop.test(w) || /^\d+$/.test(w) || w.length < 3 || vocab.includes(w) ? w : vocab.find((v) => v.length > 2 && slip(w, v)) || w);
+        const q = tok.join(" ");
+        const groups = { "Бицепс": /бицепс|бицух/, "Трицепс": /трицепс/, "Грудь": /груд/, "Спина": /спин|крылья/, "Ноги": /(^| )ног|квадр|бедр|ягодиц/, "Плечи": /плеч|дельт/, "Пресс": /(^| )пресс( |$|а)|живот/, "Предплечье": /предплеч/ };
+        const group = GROUPS.find((g) => groups[g]?.test(q));
+        let kind = [["swap", /замен|вместо|занят|альтернатив|аналог|поменя/], ["forecast", /прогноз|когда (я )?(смогу|пожму|дойду|подниму|потяну)/], ["pick", /подбер|подбор|подобр|посоветуй|порекомендуй|поделать|накач|прокач|потренир|какие упражнени|^упражнени|упражнения$/], ["plan", /(^| )план( |$|а |у )|прогрессивн|прогрес+и[яюи]|прибавит|увеличит|нарастит|повысит|стать сильнее|в силе|добавить вес|поднять вес|растить вес/], ["history", /истори|прошл|рекорд|прогресс|результат|статистик|сколько|последн|максимум|что (я )?(делал|жал|тянул)|как (шел|шло|идет)/]].find(([, re]) => re.test(q))?.[0];
+        const same = (w, x) => /^\d+$/.test(w) ? w === x : x.startsWith(w.length >= 4 ? w.slice(0, Math.max(3, w.length - 2)) : w);
+        const words = tok.filter((w) => (w.length > 2 || /^\d+$/.test(w)) && !stop.test(w) && !/^(план|плана|плану)$|^(прогресс|прогноз|истори|замен|вместо|упражнен|подбер|подбор|подобр|прибав|увелич|рекорд|прошл|результат|сил)/.test(w));
+        const scored = state.exercises.map((e) => { const n = pvTok(`${e.name} ${e.tags || ""}`); return [e, words.filter((w) => n.some((x) => same(w, x))).length]; });
+        const best = Math.max(0, ...scored.map((x) => x[1]));
+        let list = best ? scored.filter((x) => x[1] === best).map((x) => x[0]) : [];
+        const whole = list.filter((e) => pvTok(e.name).every((x) => words.some((w) => same(w, x))));
+        if (whole.length === 1) list = whole;
+        const titles = { plan: "План прогрессии", history: "История", forecast: "Прогноз", swap: "Замена" };
+        const say = (html) => { push(t, true); area.value = ""; box.insertAdjacentHTML("beforeend", `<div class="ai-msg">${html}</div>`); box.scrollTop = box.scrollHeight; };
+        const btns = (as, items, label) => items.slice(0, 8).map((x) => `<br><button class="btn secondary sm mt-s" data-hist="${esc(x.id)}" data-as="${as}">${esc(label || x.name)}</button>`).join("");
+        if (group && (!kind || kind === "pick" || !list.length)) { push(t, true); area.value = ""; pickGroup(group); return; }
+        if (kind && kind !== "pick") {
+          if (list.length === 1) {
+            const x = list[0], r = aiLocal(kind, { exId: x.id, name: x.name, muscle: x.muscle, target: Number(q.match(/(?:^| )(\d{2,3})(?= |$)/)?.[1]) || 0 });
+            reply(t, r || `«${x.name}»: для этого пока мало данных.`); area.value = ""; return;
+          }
+          if (!list.length && !/сегодня|завтра|недел|трениров|вес тела/.test(q)) {
+            const ids = [...new Set(sortedHistory().flatMap((h) => (h.items || []).map((it) => it.exId)))];
+            list = ids.map(exById).filter(Boolean); if (!list.length) list = state.exercises;
+          }
+          if (list.length) { say(`${titles[kind]}: какое упражнение?${btns(kind, list)}`); return; }
+        }
+        if (!kind && words.length && best === words.length) {
+          const all = (x) => Object.entries(titles).map(([k, n]) => btns(k, [x], n)).join("");
+          say(list.length === 1 ? `«${esc(list[0].name)}»: что показать?${all(list[0])}` : `Какое упражнение?${list.slice(0, 8).map((x) => `<br><button class="btn secondary sm mt-s" data-nx="${esc(x.id)}">${esc(x.name)}</button>`).join("")}`); return;
+        }
       }
       const found = aiIntent(t), local = found && aiLocal(found[0], found[1]);
       if (local) { reply(t, local); area.value = ""; }
