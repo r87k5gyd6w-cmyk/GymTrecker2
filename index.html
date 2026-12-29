@@ -1043,9 +1043,67 @@ dialog.ai-chat .ai-log{margin-bottom:calc(-104px - env(safe-area-inset-bottom,0p
 .collapse-inner{contain:paint;overflow-clip-margin:5px}
 .ai-chat .ai-msg .btn{zoom:.8}
 .ai-chat .ai-msg .btn[data-act="plan"]{zoom:.85}
+:root[data-theme="light"][data-lv="denim"]{--accent:var(--ar);--accent-hover:var(--ar);--up:var(--ar);--trend-up:var(--ar);--ring-1:var(--ar);--orb-1:radial-gradient(circle,rgba(var(--arb),.22),transparent 70%)}
+:root[data-theme="light"][data-lv="denim"] .card.active-workout{border-color:rgba(var(--arb),.45)}
+:root[data-theme="light"][data-lv="denim"] [style*="--up"],:root[data-theme="light"][data-lv="denim"] .bk{border-color:rgba(var(--arb),.45)}
+:root[data-theme="light"][data-lv="denim"] .bk{background:linear-gradient(rgba(var(--arb),.1),rgba(var(--arb),.1)),var(--bg)}
+:root[data-theme="light"][data-lv="denim"] .btn:not(.secondary):not(.ghost),:root[data-theme="light"][data-lv="denim"] .circle-btn.finish,:root[data-theme="light"][data-lv="denim"] .toast button{background:rgba(var(--arb),.12);border-color:rgba(var(--arb),.3)}
+:root[data-theme="light"][data-lv="denim"] input[type="checkbox"]{accent-color:var(--ar)}
+:root[data-theme="light"][data-lv="denim"] #toastRing{stroke:var(--ar)}
+:root[data-theme="light"][data-lv="denim"] .oh-sw[aria-checked="true"] i{background:var(--ar)}
+:root[data-theme="light"][data-lv="denim"] .card.active-workout::after{box-shadow:0 0 9px rgba(var(--arb),.29)}
+:root[data-theme="light"][data-lv="denim"] .bk::after{box-shadow:0 0 9px rgba(var(--arb),.29)}
+:root[data-theme="light"][data-lv="denim"]{--mm:var(--ar)}
+:root{--ar:#1e3a8a;--arb:30,58,138}
+:root[data-theme="light"][data-lv="denim"]{--ar:#3b5b8c;--arb:59,91,140;--bg:#e9ecf1;--text:#1f2937;--glass-bg:#fafbfc;--glass-bg-2:#fafbfc;--nav-glass:rgba(250,251,252,.92);--btn-gray:rgba(59,91,140,.08);--btn-gray-hover:rgba(59,91,140,.13);--btn-gray-border:rgba(59,91,140,.18);--line:rgba(59,91,140,.16);--orb-1:none;--orb-2:none;--orb-3:none}
+:root[data-theme="light"][data-lv="denim"] .btn.secondary{background:var(--btn-gray);border:1px solid var(--btn-gray-border)}
+:root[data-theme="light"][data-lv="denim"] .progress-bar{background:rgba(59,91,140,.16)}
+/* плавная раскрывашка: масштаб вместо смены размера и жирности шрифта */
+.collapse-header{scale:1!important;transform:none!important}
+.set-title{transform-origin:left center;transition:transform var(--dur) var(--ease),opacity var(--dur) var(--ease)}
+.open>.set-title{font-size:20px;font-weight:700;letter-spacing:-.01em;transform:scale(.66);opacity:.65}
+#kModal:not([hidden]){animation:none}
+.seg[data-seg="food"] button{font-size:12.5px;padding:0;letter-spacing:-.02em;white-space:nowrap}
+.k-found{--ft:0px;--fb:0px;-webkit-mask-image:linear-gradient(#0000,#000 var(--ft),#000 calc(100% - var(--fb)),#0000);mask-image:linear-gradient(#0000,#000 var(--ft),#000 calc(100% - var(--fb)),#0000)}
+.collapse-wrap{transition:grid-template-rows .45s cubic-bezier(.4,0,.2,1),opacity .45s cubic-bezier(.4,0,.2,1)}
+.collapse-inner,.acc,.collapse-wrap,.gt-sel-panel,.share-panel{contain:none!important;will-change:auto}
+.card .pill{max-height:40px;transition:max-height var(--dur) var(--ease),opacity var(--dur) var(--ease),padding var(--dur) var(--ease)}
+.card.folded .pill{display:inline-block;overflow:hidden;max-height:0;opacity:0;padding-top:0;padding-bottom:0;border-width:0}
 
 
 </style>
+<script>
+/* 3: плавное растворение краёв списка блюд */
+(()=>{const fade=()=>document.querySelectorAll(".k-found").forEach(l=>{
+  l.style.setProperty("--ft",Math.min(32,l.scrollTop)+"px");
+  l.style.setProperty("--fb",Math.max(0,Math.min(64,l.scrollHeight-l.clientHeight-l.scrollTop))+"px")});
+addEventListener("scroll",fade,true);
+addEventListener("DOMContentLoaded",()=>new MutationObserver(()=>requestAnimationFrame(fade)).observe(document.body,{childList:true,subtree:true}))})();
+</script>
+<script>
+/* селектор: не больше 5 строк и прокрутка страницы до конца списка */
+addEventListener("click",e=>{
+  const head=e.target.closest(".gt-sel-head");if(!head)return;
+  const sel=head.closest(".gt-sel"),list=sel.querySelector(".gt-sel-list");if(!list)return;
+  const fifth=list.children[4];
+  if(list.children.length>5&&fifth.offsetHeight){list.style.maxHeight=(fifth.offsetTop+fifth.offsetHeight-list.children[0].offsetTop+parseFloat(getComputedStyle(list).paddingTop))+"px";list.style.overflowY="auto"}
+  setTimeout(()=>{
+    if(!sel.classList.contains("open"))return;
+    let box=sel.parentElement;
+    while(box&&box!==document.body&&!(/(auto|scroll)/.test(getComputedStyle(box).overflowY)&&box.scrollHeight>box.clientHeight))box=box.parentElement;
+    if(!box||box===document.body)box=document.scrollingElement;
+    const t0=performance.now();
+    (function step(now){
+      if(!sel.classList.contains("open"))return;
+      const nav=document.querySelector(".nav"),inDialog=sel.closest("dialog,.modal");
+      const bottom=(!inDialog&&nav&&nav.offsetHeight?nav.getBoundingClientRect().top:innerHeight)-10;
+      const r=sel.getBoundingClientRect(),d=Math.min(r.bottom-bottom,r.top-10);
+      if(d>0)box.scrollTop+=Math.ceil(d);
+      if(now-t0<700)requestAnimationFrame(step);
+    })(t0);
+  },0);
+},true);
+</script>
 </head>
 <body>
 <div id="splash" role="status" aria-label="Загрузка GymTrack">
@@ -1071,7 +1129,7 @@ html:has(#splash){background:#07080a}
 <svg width="0" height="0" aria-hidden="true"><defs><radialGradient id="sp-bg" cx=".5" cy=".35" r=".75"><stop offset="0" stop-color="#202124"/><stop offset="1" stop-color="#07080a"/></radialGradient><linearGradient id="sp-cr" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f3efe8"/><stop offset="1" stop-color="#d5cec3"/></linearGradient><symbol id="sp-plate" overflow="visible"><circle r="17"/><circle r="6"/></symbol><symbol id="sp-dumb" overflow="visible"><path d="M-12 0H12M-12-9V9M12-9V9M-19-5V5M19-5V5"/></symbol><symbol id="sp-kettle" overflow="visible"><circle cy="6" r="13"/><path d="M-8-4V-11Q-8-16 0-16T8-11V-4"/></symbol><symbol id="sp-bar" overflow="visible"><path d="M-26 0H26M-18-12V12M18-12V12M-23-8V8M23-8V8"/></symbol><symbol id="sp-watch" overflow="visible"><circle cy="3" r="14"/><path d="M0 3V-5M-4-17H4M0-17V-11"/></symbol><symbol id="sp-pulse" overflow="visible"><path d="M-24 0H-10L-5-12 3 12 8 0H24"/></symbol><symbol id="sp-cup" overflow="visible"><path d="M-10-15H10V-5Q10 5 0 6Q-10 5-10-5ZM-10-11H-17Q-17-1-9-1M10-11H17Q17-1 9-1M0 6V13M-8 15H8"/></symbol><symbol id="sp-bottle" overflow="visible"><path d="M-8-9H8L7 17H-7ZM-9-9V-14H9V-9M-2-14V-19H4"/></symbol></defs></svg>
 <svg viewBox="0 0 390 844" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><g class="deco"><g transform="translate(40 70) rotate(-25)"><use href="#sp-plate" style="animation-delay:-0.0s"/></g><g transform="translate(140 45) rotate(12)"><use href="#sp-dumb" style="animation-delay:-0.7s"/></g><g transform="translate(250 75) rotate(-1)"><use href="#sp-watch" style="animation-delay:-1.4s"/></g><g transform="translate(355 40) rotate(-14)"><use href="#sp-kettle" style="animation-delay:-2.1s"/></g><g transform="translate(75 170) rotate(23)"><use href="#sp-bar" style="animation-delay:-2.8s"/></g><g transform="translate(325 160) rotate(10)"><use href="#sp-cup" style="animation-delay:-3.5s"/></g><g transform="translate(40 290) rotate(-3)"><use href="#sp-pulse" style="animation-delay:-4.2s"/></g><g transform="translate(350 285) rotate(-16)"><use href="#sp-bottle" style="animation-delay:-4.9s"/></g><g transform="translate(45 430) rotate(21)"><use href="#sp-dumb" style="animation-delay:-5.6s"/></g><g transform="translate(350 420) rotate(8)"><use href="#sp-plate" style="animation-delay:-6.3s"/></g><g transform="translate(50 590) rotate(-5)"><use href="#sp-kettle" style="animation-delay:-7.0s"/></g><g transform="translate(330 570) rotate(-18)"><use href="#sp-pulse" style="animation-delay:-7.7s"/></g><g transform="translate(65 715) rotate(19)"><use href="#sp-cup" style="animation-delay:-8.4s"/></g><g transform="translate(330 710) rotate(-7)"><use href="#sp-watch" style="animation-delay:-9.8s"/></g><g transform="translate(190 160) rotate(-20)"><use href="#sp-bottle" style="animation-delay:-10.5s"/></g><g transform="translate(150 660) rotate(17)"><use href="#sp-plate" style="animation-delay:-11.2s"/></g><g transform="translate(270 645) rotate(4)"><use href="#sp-dumb" style="animation-delay:-11.9s"/></g></g></svg>
 <svg viewBox="0 0 390 844" aria-hidden="true"><g transform="translate(10 130) scale(.95)"><rect class="b" style="--i:0" x="117" y="260" width="27" height="70" rx="8"/><rect class="b" style="--i:1" x="154" y="224" width="27" height="106" rx="8"/><rect class="b" style="--i:2" x="191" y="188" width="27" height="142" rx="8"/><rect class="b" style="--i:3" x="227" y="240" width="27" height="90" rx="8"/><text x="185" y="388">GymTrack</text></g></svg>
-<div class="sp-foot"><div class="sp-line"><i></i></div>v24.7</div>
+<div class="sp-foot"><div class="sp-line"><i></i></div>v24.8</div>
 </div>
 <script>(()=>{const e=document.getElementById("splash");let seen=false;try{seen=sessionStorage.getItem("gymtrack-splash")==="1";sessionStorage.setItem("gymtrack-splash","1")}catch(_){}if(seen)return e.remove();window.spGo=()=>setTimeout(()=>{e.classList.add("off");setTimeout(()=>e.remove(),1000)},3000)})();</script>
   <div class="ambient-bg" aria-hidden="true">
@@ -1201,7 +1259,7 @@ setInterval(()=>{
   show("");chat.querySelector("[data-menu]").addEventListener("click",()=>show(""));
 },200);
 })();</script>
-<script src="intent-engine.js?v=24.7"></script>
-<script>(()=>{let done=false;const run=()=>{if(done)return;done=true;const n=document.createElement("script");n.src="app.js?v=24.7";n.onload=()=>window.spGo&&window.spGo();n.onerror=()=>{document.getElementById("splash")?.remove();document.body.insertAdjacentHTML("afterbegin","<p style=\"position:fixed;inset:0;z-index:9999;margin:0;background:#000;color:#fff;padding:60px 20px;text-align:center\">Ошибка 403: не загрузился файл app.js. Проверьте интернет и что файл лежит рядом с index.html.</p>")};document.body.appendChild(n)};requestAnimationFrame(()=>requestAnimationFrame(run));setTimeout(run,400)})();</script>
+<script src="intent-engine.js?v=24.8"></script>
+<script>(()=>{let done=false;const run=()=>{if(done)return;done=true;const n=document.createElement("script");n.src="app.js?v=24.8";n.onload=()=>window.spGo&&window.spGo();n.onerror=()=>{document.getElementById("splash")?.remove();document.body.insertAdjacentHTML("afterbegin","<p style=\"position:fixed;inset:0;z-index:9999;margin:0;background:#000;color:#fff;padding:60px 20px;text-align:center\">Ошибка 403: не загрузился файл app.js. Проверьте интернет и что файл лежит рядом с index.html.</p>")};document.body.appendChild(n)};requestAnimationFrame(()=>requestAnimationFrame(run));setTimeout(run,400)})();</script>
 </body>
 </html>
