@@ -2,7 +2,7 @@
   const GT_EASE = "cubic-bezier(0.4, 0, 0.2, 1)";
   const GT_DUR = 450;
   // номер версии берётся из адреса app.js?v=…, тот же, что на заставке
-  const APP_VER = document.currentScript?.src.split("?v=")[1] || "23.0";
+  const APP_VER = document.currentScript?.src.split("?v=")[1] || "24.4";
   const GT_DUR_FAST = 300;
 
 (() => {
@@ -2005,7 +2005,7 @@ function normalize(parsed) {
 
     return `<button class="btn secondary sm" data-action="goto" data-tab="${parentTab()}" style="margin-bottom:12px">${chev("left")} Назад</button>
       <section class="card" data-cal>${calendarBlock()}</section>
-      <section class="card">${histHtml}</section>`;
+      <section class="card"><div class="set-title">История тренировок</div>${histHtml}</section>`;
   }
 
   /* Сводка тренировки: устроена как КБЖУ (лента дней, главная карточка, плитки, блоки) */
@@ -2216,7 +2216,7 @@ function normalize(parsed) {
       ["Пресс", "M196.6 236.2C195.8 242.4 193.2 256.1 192.7 262.3C192.1 268.5 191.9 279.9 192.1 285.8C192.4 291.8 195.7 306.2 194.8 309.8C193.8 313.5 187.9 314.3 184.8 315.1C181.8 315.8 172.7 317.2 170.5 315.8C168.3 314.5 167.1 309.2 167.1 304.1C167.1 299 169.8 282.2 170.5 275.4C171.1 268.5 172.2 255.3 172.3 249.3C172.4 243.2 169.6 231 171 227.1C172.4 223.2 180 219.7 183.5 217.9C187.1 216.1 197.6 210.4 199.2 212.7C200.8 215 197.4 230 196.6 236.2Z"],
       ["Бицепс", "M60.6 189.2C62.2 190.8 63.8 197 64 201C64.2 204.9 63.1 215.5 62.1 220.5C61.2 225.6 57.9 236.9 56.1 241.4C54.4 246 50.4 254.2 48.3 257.1C46.2 260 41.6 264.4 39.7 264.4C37.7 264.4 33.9 260.6 32.6 257.1C31.3 253.6 29.2 241.8 29.2 236.2C29.2 230.7 31.1 217.9 32.6 212.7C34.2 207.6 39.5 198 41.8 195C44.1 191.9 48.6 188.9 50.9 188.2C53.3 187.5 58.9 187.6 60.6 189.2Z"],
       ["Бицепс", "M220.1 188.2C222.8 188.9 226.9 191.9 229.2 195C231.5 198 236.8 207.6 238.4 212.7C239.9 217.9 241.8 230.7 241.8 236.2C241.8 241.8 239.7 253.6 238.4 257.1C237.1 260.6 233.3 264.4 231.3 264.4C229.4 264.4 224.8 260 222.8 257.1C220.6 254.2 216.6 246 214.9 241.4C213.1 236.9 209.8 225.6 208.9 220.5C207.9 215.5 206.8 204.9 207 201C207.2 197 208.8 190.8 210.4 189.2C212.1 187.6 217.7 187.5 220.1 188.2Z"],
-      ["Предплечье", "M26.1 251.9C28.1 251.5 31.5 262.5 33.9 264.4C36.4 266.4 43.4 268 45.7 267.5C48 267.1 51.6 259.2 52.2 261C52.8 262.8 51.4 276 50.4 281.9C49.3 287.8 46.2 301.5 43.9 308C41.5 314.5 34.1 328.3 31.9 334.1C29.6 339.9 28.5 351.6 26.1 354.2C23.7 356.9 14.4 358.9 12.5 355.3C10.6 351.6 10.8 333 11 325C11.1 317 12.7 298.2 13.6 291C14.5 283.9 16.7 272.4 18.3 267.5C19.8 262.7 24.2 252.3 26.1 251.9Z"],
+      ["Предплечье", "M26.1 251.9C28.1 251.5 31.5 262.5 33.9 264.4C36.4 266.4 43.4 268 45.7 267.5C48 267.1 51.6 259.2 52.2 261C52.8 262.8 51.4 276 50.4 281.9C49.3 287.8 46.2 301.5 43.9 308C41.5 314.5 34.1 328.3 31.9 334.1C29.6 339.9 28.5 351.6 26.1 354.2C24.1 356.9 14.4 358.9 12.5 355.3C10.6 351.6 10.8 333 11 325C11.1 317 12.7 298.2 13.6 291C14.5 283.9 16.7 272.4 18.3 267.5C19.8 262.7 24.2 252.3 26.1 251.9Z"],
       ["Предплечье", "M252.7 267.5C254.3 272.4 256.5 283.9 257.4 291C258.3 298.2 259.9 317 260 325C260.2 333 260.4 351.6 258.5 355.3C256.6 358.9 247.3 356.9 244.9 354.2C242.5 351.6 241.4 339.9 239.1 334.1C236.9 328.3 229.5 314.5 227.1 308C224.8 301.5 221.7 287.8 220.6 281.9C219.6 276 218.2 262.8 218.8 261C219.4 259.2 223 267.1 225.3 267.5C227.6 268 234.6 266.4 237.1 264.4C239.5 262.5 242.9 251.5 244.9 251.9C246.8 252.3 251.2 262.7 252.7 267.5Z"],
       ["Ноги", "M77.7 326.3C80 326 85.9 330.8 89 334.3C92.1 337.9 98.7 348.6 102.4 354.5C106 360.4 115.3 375.3 118.1 381.2C120.9 387.2 124.1 394.2 124.6 402C125.1 409.8 123 434.3 122.8 443.5C121.5 452.8 119.4 469.1 118.7 476.2C118 483.2 117.9 495.8 116.6 499.9C115.3 504 110.6 507.6 108.3 508.8C106 510 100.1 512.4 97.9 509.4C95.7 506.4 92.7 488.6 90.5 485.1C88.4 481.6 82.9 481.5 80.7 481.5C78.5 481.5 74.8 488 72.7 485.1C70.6 482.2 65.5 466.2 63.8 458.4C62.1 450.6 59.7 431.3 59.3 422.8C59 414.2 60 398.3 60.8 390.1C61.6 382 64.6 364.2 65.9 357.5C67.2 350.8 69.7 340.6 71.2 336.7C72.7 332.8 75.5 326.6 77.7 326.3Z"],
       ["Ноги", "M199.8 336.7C201.3 340.6 203.8 350.8 205.1 357.5C206.4 364.2 209.4 382 210.2 390.1C211 398.3 212 414.2 211.7 422.8C211.3 431.3 208.9 450.6 207.2 458.4C205.5 466.2 200.4 482.2 198.3 485.1C196.2 488 192.5 481.5 190.3 481.5C188.1 481.5 182.6 481.6 180.5 485.1C178.3 488.6 175.3 506.4 173.1 509.4C170.9 512.4 165 510 162.7 508.8C160.4 507.6 155.7 504 154.4 499.9C153.1 495.8 153 483.2 152.3 476.2C151.6 469.1 149.5 452.8 148.7 443.5C148 434.3 145.9 409.8 146.4 402C146.9 394.2 150.1 387.2 152.9 381.2C155.7 375.3 165 360.4 168.6 354.5C172.3 348.6 178.9 337.9 182 334.3C185.1 330.8 191 326 193.3 326.3C195.5 326.6 198.3 332.8 199.8 336.7Z"],
@@ -2227,14 +2227,14 @@ function normalize(parsed) {
       ["Спина", "M135.5 101C131.3 101 123 104.2 118.8 106.2C114.6 108.1 107.2 113.5 101.8 116.6C96.4 119.8 77.2 127.6 75.7 131.3C74.2 134.9 90 142.5 90.1 146.1C90.1 149.7 79.9 155.7 76.2 160C72.6 164.2 62.6 175 61.1 180.1C59.6 185.2 63.3 193.9 64.2 201C65.1 208 66.6 227.9 68.4 236.2C70.2 244.5 75.6 260.9 78.3 267.5C81 274.2 87.6 285 90.1 289.7C92.5 294.5 94.6 302.6 97.9 305.4C101.2 308.2 112.4 308.8 116.2 311.9C119.9 315 125.5 326.8 127.9 330.2C130.4 333.6 133.6 339.3 135.5 339.3C137.4 339.3 140.6 333.6 143.1 330.2C145.5 326.8 151.1 315 154.8 311.9C158.6 308.8 169.8 308.2 173.1 305.4C176.4 302.6 178.5 294.5 180.9 289.7C183.4 285 190 274.2 192.7 267.5C195.4 260.9 200.8 244.5 202.6 236.2C204.4 227.9 205.9 208 206.8 201C207.7 193.9 211.4 185.2 209.9 180.1C208.4 175 198.4 164.2 194.8 160C191.1 155.7 180.9 149.7 180.9 146.1C181 142.5 196.8 134.9 195.3 131.3C193.8 127.6 174.6 119.8 169.2 116.6C163.8 113.5 156.4 108.1 152.2 106.2C148 104.2 139.7 101 135.5 101Z"],
       ["Плечи", "M56.1 135.7C59.6 134.5 64.9 132.3 69.2 134.4C73.4 136.5 89.3 149.3 90.1 152.7C90.9 156 79.2 158.1 75.7 161C72.2 164 65.6 173.3 62.1 176.2C58.7 179 52 181.1 48.3 184C44.6 186.9 34.9 200 32.6 199.7C30.4 199.3 30.1 186.3 30 181.4C30 176.5 30.6 165.1 32.1 160.5C33.6 155.9 38.8 147.4 41.8 144.3C44.8 141.2 52.7 136.9 56.1 135.7Z"],
       ["Плечи", "M229.2 144.3C232.2 147.4 237.4 155.9 238.9 160.5C240.4 165.1 241 176.5 241 181.4C240.9 186.3 240.6 199.3 238.4 199.7C236.1 200 226.4 186.9 222.8 184C219 181.1 212.3 179 208.9 176.2C205.4 173.3 198.8 164 195.3 161C191.8 158.1 180.1 156 180.9 152.7C181.7 149.3 197.6 136.5 201.8 134.4C206.1 132.3 211.4 134.5 214.9 135.7C218.3 136.9 226.2 141.2 229.2 144.3Z"],
-      ["Трицепс", "M56.1 180.9C58.4 182.4 60.9 194 61.4 199.7C61.8 205.3 60.7 219.1 59.5 225.8C58.4 232.5 54.8 247.1 52.2 253.2C49.6 259.2 42 271.5 38.6 274.1C35.3 276.7 27.6 276.2 25.6 274.1C23.5 272 22.8 263.1 22.8 257.1C22.8 251.1 23.7 232.6 24.8 225.8C25.9 218.9 29 207.1 31.3 202.3C33.6 197.4 40 189.8 43.1 187.1C46.2 184.5 53.9 179.3 56.1 180.9Z"],
+      ["Трицепс", "M56.1 180.9C58.4 182.4 60.9 194 61.4 199.7C61.8 205.3 60.7 219.1 59.5 225.8C58.4 232.5 54.8 247.1 52.2 253.2C49.6 259.2 42 271.5 38.6 274.1C35.3 276.7 27.6 276.2 25.6 274.1C23.5 272 22.8 263.1 22.8 257.1C22.8 251.1 24.1 232.6 24.8 225.8C25.9 218.9 29 207.1 31.3 202.3C33.6 197.4 40 189.8 43.1 187.1C46.2 184.5 53.9 179.3 56.1 180.9Z"],
       ["Трицепс", "M227.9 187.1C231 189.8 237.4 197.4 239.7 202.3C242 207.1 245.1 218.9 246.2 225.8C247.3 232.6 248.9 251.1 248.8 257.1C248.7 263.1 247.5 272 245.4 274.1C243.4 276.2 235.7 276.7 232.4 274.1C229 271.5 221.4 259.2 218.8 253.2C216.2 247.1 212.6 232.5 211.5 225.8C210.3 219.1 209.2 205.3 209.6 199.7C210.1 194 212.6 182.4 214.9 180.9C217.1 179.3 224.8 184.5 227.9 187.1Z"],
       ["Предплечье", "M19.6 271.5C22.8 269.6 30.2 277.3 33.9 277.5C37.7 277.6 48 269.9 49.6 272.8C51.2 275.6 48.4 293 46.5 300.2C44.6 307.4 37.2 322.8 34.5 330.2C31.8 337.6 27.5 355.8 24.8 359.5C22.8 363.1 14.5 363.8 12.5 359.5C10.6 355.1 9.4 333.4 9.4 325C9.4 316.6 11.3 299 12.5 292.3C13.8 285.7 16.9 273.3 19.6 271.5Z"],
       ["Предплечье", "M258.5 292.3C259.7 299 261.6 316.6 261.6 325C261.6 333.4 260.4 355.1 258.5 359.5C256.5 363.8 248.9 363.1 246.2 359.5C243.5 355.8 239.2 337.6 236.5 330.2C233.8 322.8 226.4 307.4 224.5 300.2C222.8 293 219.8 275.6 221.4 272.8C223 269.9 233.3 277.6 237.1 277.5C240.8 277.3 248.7 269.6 251.4 271.5C254.1 273.3 257.2 285.7 258.5 292.3Z"],
       ["Ноги", "M81.6 312.4C84.9 309.5 94.8 311 99.4 312.4C104 313.7 114.2 318.6 118.7 323.4C123.1 328.1 133 343.2 135 350.1C137.1 356.9 135.6 372.3 135 378.2C134.5 384.2 131.1 393.8 130.6 397.5C130 401.2 130.9 402.9 130.6 407.9C130.2 412.9 128.9 429.1 127.6 437.6C126.3 446.1 122.8 463.9 120.2 476.2C118.2 488.4 114.4 530.1 112.2 535.5C109.9 540.9 105.3 522.8 102.4 519.2C99.5 515.7 91.9 507.7 89 507.3C86.2 507 81.6 513.4 79.5 516.2C77.4 519 73.4 533.1 72.1 529.6C70.8 526.1 70.2 498.8 68.8 488C67.5 477.3 62.5 453.5 61.4 443.5C60.3 433.5 59 417.2 59.9 407.9C60.9 398.6 67.2 378.4 68.8 369.3C70.4 360.3 71.1 342.3 72.7 335.2C74.3 328.1 78.3 315.2 81.6 312.4Z"],
       ["Ноги", "M198.3 335.2C199.9 342.3 200.6 360.3 202.2 369.3C203.8 378.4 210.1 398.6 211.1 407.9C212 417.2 210.7 433.5 209.6 443.5C208.5 453.5 203.5 477.3 202.2 488C200.8 498.8 200.2 526.1 198.9 529.6C197.6 533.1 193.6 519 191.5 516.2C189.4 513.4 184.8 507 182 507.3C179.1 507.7 171.5 515.7 168.6 519.2C165.7 522.8 161.1 540.9 158.8 535.5C156.6 530.1 152.8 488.4 150.8 476.2C148.9 463.9 144.7 446.1 143.4 437.6C142.1 429.1 140.8 412.9 140.4 407.9C140.1 402.9 141 401.2 140.4 397.5C139.9 393.8 136.5 384.2 136 378.2C135.4 372.3 133.9 356.9 136 350.1C138 343.2 147.9 328.1 152.3 323.4C156.8 318.6 167 313.7 171.6 312.4C176.2 311 186.1 309.5 189.4 312.4C192.7 315.2 196.7 328.1 198.3 335.2Z"],
-      ["Ноги", "M77.7 517.1C80.3 515.2 86.7 524.3 89 524.2C91.4 524.2 94.5 516.8 96.4 516.8C98.4 516.8 102.7 520.4 104.5 524.2C106.2 528.1 109.2 541.5 110.4 547.4C111.6 553.2 114.2 565.2 114.2 571.1C114.3 577.1 112.5 590 111 594.9C109.5 599.7 103.2 604.5 102.4 609.7C101.6 614.9 104.6 630.3 104.5 636.4C104.3 642.5 103.4 655.8 100.9 658.7C98.4 661.6 87.8 664.2 84.6 659.6C81.3 654.9 77.1 630.8 74.8 621.6C72.4 612.4 67.2 593 65.9 586C64.5 578.9 63.8 570.9 64.1 565.2C64.4 559.4 66.5 546 68.2 540C70 534 75.1 519.1 77.7 517.1Z"],
-      ["Ноги", "M202.8 540C204.5 546 206.6 559.4 206.9 565.2C207.2 570.9 206.5 578.9 205.1 586C203.8 593 198.6 612.4 196.2 621.6C193.9 630.8 189.7 654.9 186.4 659.6C183.2 664.2 172.6 661.6 170.1 658.7C167.6 655.8 166.7 642.5 166.5 636.4C166.4 630.3 169.4 614.9 168.6 609.7C167.8 604.5 161.5 599.7 160 594.9C158.5 590 156.7 577.1 156.8 571.1C156.8 565.2 159.4 553.2 160.6 547.4C161.8 541.5 164.8 528.1 166.5 524.2C168.3 520.4 172.6 516.8 174.6 516.8C176.5 516.8 179.6 524.2 182 524.2C184.3 524.3 190.7 515.2 193.3 517.1C195.9 519.1 201 534 202.8 540Z"]
+      ["Ноги", "M77.7 517.1C80.3 515.2 86.7 524.4 89 524.2C91.4 524.2 94.5 516.8 96.4 516.8C98.4 516.8 102.7 520.4 104.5 524.2C106.2 528.1 109.2 541.5 110.4 547.4C111.6 553.2 114.2 565.2 114.2 571.1C114.3 577.1 112.5 590 111 594.9C109.5 599.7 103.2 604.5 102.4 609.7C101.6 614.9 104.6 630.3 104.5 636.4C104.3 642.5 103.4 655.8 100.9 658.7C98.4 661.6 87.8 664.2 84.6 659.6C81.3 654.9 77.1 630.8 74.8 621.6C72.4 612.4 67.2 593 65.9 586C64.5 578.9 63.8 570.9 64.1 565.2C64.4 559.4 66.5 546 68.2 540C70 534 75.1 519.1 77.7 517.1Z"],
+      ["Ноги", "M202.8 540C204.5 546 206.6 559.4 206.9 565.2C207.2 570.9 206.5 578.9 205.1 586C203.8 593 198.6 612.4 196.2 621.6C193.9 630.8 189.7 654.9 186.4 659.6C183.2 664.2 172.6 661.6 170.1 658.7C167.6 655.8 166.7 642.5 166.5 636.4C166.4 630.3 169.4 614.9 168.6 609.7C167.8 604.5 161.5 599.7 160 594.9C158.5 590 156.7 577.1 156.8 571.1C156.8 565.2 159.4 553.2 160.6 547.4C161.8 541.5 164.8 528.1 166.5 524.2C168.3 520.4 172.6 516.8 174.6 516.8C176.5 516.8 179.6 524.2 182 524.2C184.3 524.4 190.7 515.2 193.3 517.1C195.9 519.1 201 534 202.8 540Z"]
     ]
   };
 
@@ -4903,6 +4903,99 @@ function normalize(parsed) {
   const aiNum = (x) => { const m = String(x || "").match(/\d+(?:[.,]\d+)?/); return m ? Number(m[0].replace(",", ".")) : NaN; };
   const aiFoods = (t) => aiLines(t, "КБЖУ").map((p) => ({ name: p[0].slice(0, 60), v: p.slice(1, 5).map(aiNum), g: aiNum(p[5]) || 100 })).filter((f) => f.v.length === 4 && f.v.every(Number.isFinite));
   const aiNorm = (s) => String(s || "").toLowerCase().replace(/ё/g, "е").replace(/[«»"().,-]/g, " ").replace(/\s+/g, " ").trim();
+  // ---- Intent System: обёртки над существующими функциями ----
+  let gtPending = null;
+  const gtStem = (s) => aiNorm(s).split(" ").filter((w) => w.length > 2).map((w) => w.slice(0, 4));
+  const gtKey = (w) => w.slice(0, Math.max(3, Math.min(5, w.length - 1)));
+  const gtStems = (s) => aiNorm(s).split(" ").filter((w) => w.length > 2 && !["для", "под", "над", "при"].includes(w)).map(gtKey);
+  // берём упражнения, в названии которых есть все названные слова; из них самое частое в истории
+  const gtFind = (t) => {
+    const all = state.exercises.map((e) => [e, gtStems(e.name)]);
+    const said = gtStems(t).filter((k) => all.some(([, n]) => n.includes(k)));
+    if (!said.length) return [];
+    const used = (e) => state.history.filter((w) => w.items.some((i) => i.exId === e.id)).length;
+    return all.filter(([, n]) => said.every((k) => n.includes(k))).map(([e, n]) => ({ e, n: n.length, u: used(e) })).sort((a, b) => b.u - a.u || a.n - b.n).slice(0, 2).map((x) => x.e);
+  };
+  const gtISO = (d) => { if (d === "сегодня") return todayISO(); if (d === "вчера") return aiAgo(1); const [dd, mm, yy] = String(d).split("."); return mm ? `${yy?.length === 2 ? "20" + yy : yy || ""}-${mm.padStart(2, "0")}-${dd.padStart(2, "0")}` : "?"; };
+  const gtRead = (kind) => () => { try { const r = aiLocal(kind); return r ? { say: r } : { ai: true }; } catch (e) { return { ai: true }; } };
+  const gtItem = (kind) => (p) => { const e = p.ex; const r = e && aiLocal(kind, { exId: e.id, name: e.name, muscle: e.muscle }); return r ? { say: r } : null; };
+  const gtGo = (tab) => () => ({ go: tab });
+  const gtHandlers = () => {
+    const h = {};
+    const add = (ids, fn) => ids.split(" ").forEach((id) => (h[id] = fn));
+    Object.entries({ TRN_001: "workout", TRN_002: "week", PRG_001: "weights", PRG_002: "program", PLN_004: "today", PLN_005: "short", NUT_001: "kbju", BOD_001: "trend" }).forEach(([id, k]) => add(id, gtRead(k)));
+    add("PRG_009 STR_005", gtRead("stall"));
+    add("PRG_004", gtItem("plan"));
+    add("PRG_005 PRG_010 STR_004", gtItem("forecast"));
+    add("PRG_007 EXR_007 STR_002 DAT_002", gtItem("history"));
+    add("EXR_002 EXR_003", gtItem("swap"));
+    add("TRN_010 MUS_001 MUS_005", () => ({ say: aiLeast() }));
+    add("TRN_007", gtGo("progress"));
+    add("STR_001", gtGo("records"));
+    add("MUS_003 MUS_008", gtGo("muscles"));
+    add("BOD_002", gtGo("body"));
+    add("DAT_001 DAT_003", gtGo("history"));
+    add("SYS_002 SYS_003 SYS_004 DAT_006", gtGo("profile"));
+    // изменения: выполняются только после «Да»
+    add("DAT_004", (p) => {
+      const list = state.history.filter((w) => w.date.endsWith(gtISO(p.date)));
+      if (list.length !== 1) return { go: "history", say: list.length ? "За этот день несколько тренировок — удалите нужную в истории." : "Тренировка за эту дату не найдена." };
+      const i = state.history.indexOf(list[0]); state.history.splice(i, 1); saveState(); render();
+      toast("Тренировка удалена", "Отменить", () => state.history.splice(i, 0, list[0]));
+      return { say: "Тренировка удалена." };
+    });
+    add("EXR_009", (p) => {
+      const i = state.exercises.indexOf(p.ex); if (i < 0) return { say: "Упражнение не найдено." };
+      if (state.programs.some((pr) => pr.exercises.includes(p.ex.id)) || state.activeWorkout?.items.some((it) => it.exId === p.ex.id)) return { say: "Упражнение есть в программе или текущей тренировке — удалите его на экране упражнений." };
+      state.exercises.splice(i, 1); saveState(); render();
+      toast("Упражнение удалено", "Отменить", () => state.exercises.splice(i, 0, p.ex));
+      return { say: "Упражнение удалено." };
+    });
+    // ---- остальные intent: расчёты, честные ответы, экраны, GigaChat ----
+    const say = (text) => () => ({ say: text });
+    const days = (p) => ({ "недел": 7, "год": 365 })[p.period] || 30;
+    const stats = (n, from = 0) => {
+      const w = state.history.filter((x) => x.date >= aiAgo(from + n - 1) && x.date <= aiAgo(from));
+      const items = w.flatMap((x) => x.items), sets = items.flatMap((i) => i.sets);
+      return { w: w.length, sets: sets.length, reps: sets.reduce((a, s) => a + (+s.reps || 0), 0), t: Math.round(items.reduce((a, i) => a + itemTonnage(i), 0)) };
+    };
+    const line = (s) => `тренировок ${s.w}, подходов ${s.sets}, повторов ${s.reps}, тоннаж ${s.t} кг`;
+    add("TRN_003 DAT_007 TRN_007 TRN_008 TRN_009", (p) => ({ say: `За ${days(p)} дн.: ${line(stats(days(p)))}.` }));
+    add("TRN_005", (p) => ({ say: `Последние ${days(p)} дн.: ${line(stats(days(p)))}.\nПредыдущие ${days(p)} дн.: ${line(stats(days(p), days(p)))}.` }));
+    add("TRN_006", gtRead("workout"));
+    add("PRG_008", (p) => (p.weight && p.reps ? { say: `Расчётный 1ПМ для ${p.weight} кг × ${p.reps}: ${Math.round(setE1RM({ weight: p.weight, reps: p.reps, coeff: 1, bw: 0 }))} кг.` } : { say: "Напишите вес и повторы, например: «посчитай 1пм 80х8»." }));
+    add("TOL_002", () => ({ do: () => {
+      const from = +sessionStorage.getItem("gt-sw");
+      if (!from) { sessionStorage.setItem("gt-sw", Date.now()); return "Секундомер запущен. Напишите «секундомер», чтобы остановить."; }
+      sessionStorage.removeItem("gt-sw");
+      const sec = Math.round((Date.now() - from) / 1000);
+      return `Секундомер: ${Math.floor(sec / 60)} мин ${sec % 60} с.`;
+    } }));
+    add("TOL_006", (p) => {
+      const c = { "фунт": [0.45359237, "кг"], "кг": [2.20462262, "фунтов"], "дюйм": [2.54, "см"], "см": [0.39370079, "дюймов"] }[p.unit];
+      return c && p.value != null ? { say: `${p.value} ${p.unit} = ${+(p.value * c[0]).toFixed(1)} ${c[1]}.` } : { say: "Напишите число и единицу, например: «переведи 100 фунтов в кг»." };
+    });
+    add("BOD_003", say("Фото тела приложение не хранит, поэтому сравнить их не может."));
+    add("BOD_004", say("Процент жира в приложении не измеряется и не записывается."));
+    add("REC_007", say("Данных о сне в приложении нет."));
+    add("PLN_010", say("Расписания тренировок в приложении пока нет."));
+    add("SYS_005", say("Напоминания из приложения пока не поддерживаются. Поставьте их на телефоне."));
+    add("DAT_008", say("Вернуть удалённое можно кнопкой «Отменить» сразу после удаления."));
+    add("HLP_001", say("Привет! Спросите о тренировках или питании."));
+    add("SYS_006", say("Разделы внизу: Главная, Аналитика, КБЖУ, Профиль. В чате можно спрашивать о тренировках и еде."));
+    add("EXR_008", say("Новое упражнение добавляется в окне выбора упражнения."));
+    add("TOL_001", say("Напишите, например: «таймер 2 минуты»."));
+    add("REC_005", () => ({ guard: true }));
+    add("REC_003 EXR_006", gtGo("muscles"));
+    add("NUT_002 NUT_003 NUT_005 NUT_006", gtGo("food"));
+    add("PRG_003 PLN_006", gtGo("home"));
+    add("TRN_004", gtGo("history"));
+    add("SYS_001", (p) => ({ go: { "истори": "history", "питани": "food", "кбжу": "food", "профил": "profile", "прогресс": "progress" }[p.section] || "home" }));
+    window.GymIntent.parseIds.forEach((id) => (h[id] ||= () => ({ ai: true })));
+    return h;
+  };
+  const gtEngine = () => window.GymIntent?.create({ spec: window.GymIntent.SPEC, handlers: gtHandlers(), findExercise: gtFind });
+
   const aiEx = (n) => { const k = aiNorm(n); return k ? state.exercises.find((e) => aiNorm(e.name) === k) || state.exercises.find((e) => aiNorm(e.name).includes(k)) : null; };
   const aiSets = (h) => (h.items || []).flatMap((it) => it.sets || []);
   const aiAgo = (n) => { const d = new Date(todayISO() + "T12:00:00"); d.setDate(d.getDate() - n); return d.toISOString().slice(0, 10); };
@@ -5646,8 +5739,11 @@ const sw = e.target.closest("[data-swap]");
       if (q) { if (aiAskLocal(q.dataset.q)?.[0] === "least") reply(q.dataset.q, aiLeast()); else ask(q.dataset.q, q.dataset.q); }
       const k = e.target.closest("[data-kind]");
       if (k && !busy) quick(k.dataset.kind);
-      const t = area.value.trim();
-      if (!e.target.closest("[data-send]") || !t || busy) return;
+      const gtAsk = (shown, title, fn) => { push(shown, true); box.insertAdjacentHTML("beforeend", `<div class="ai-msg" data-gt>${esc(title)}<br><button class="btn secondary sm mt-s" data-gt-ok="1">Да</button> <button class="btn secondary sm mt-s" data-gt-ok="0">Отмена</button></div>`); gtPending = { fn, until: Date.now() + 60000 }; area.value = ""; box.scrollTop = box.scrollHeight; };
+    const yn = e.target.closest("[data-gt-ok]");
+    if (yn) { const p = gtPending; gtPending = null; yn.closest("[data-gt]").remove(); if (yn.dataset.gtOk === "1" && p && Date.now() < p.until) p.fn(); else reply("Отмена", "Ничего не изменено."); return; }
+    const t = area.value.trim();
+    if (!e.target.closest("[data-send]") || !t || busy) return;
       const fm = t.match(/^(?:я\s+съела?|съела?|кбжу|калорийность|добавь|добавить|запиши)\s*[:\s]\s*(.+)$/i);
     if (fm && state.settings.kbju !== false && !/таймер|упражнен|программ|подход|жим|тяг|присед|\d\s*кг(?![а-яё])/i.test(t) && !/\s+и\s+|,\s|\+/.test(fm[1]) && !aiEat(t)) {
       const grams = parseNum(fm[1].match(/(\d+(?:[.,]\d+)?)\s*(?:г|гр|грамм[а-я]*)(?![а-яё])/i)?.[1]) || 100;
@@ -5663,6 +5759,19 @@ const sw = e.target.closest("[data-swap]");
       return;
     }
     if (guarded(t, t)) { area.value = ""; return; }
+      gtPending = null;
+      const gt = gtEngine(), gr = gt?.route(t);
+      const gtShow = (r) => { const o = r.output; if (o?.ai) { ask(t, t).then((ok) => { if (ok) area.value = ""; }); return; } if (o?.guard) { guarded(t, "болит плечо"); area.value = ""; return; } if (o?.do) reply(t, o.do()); else if (o?.go) { leave(); setTab(o.go); if (o.say) flash(o.say); } else reply(t, o?.say || r.message || "Действие отменено."); area.value = ""; };
+      if (gr && GymIntent.WRITE.has(gr.intentId)) {
+        if (gr.status === "confirm") {
+          if (gr.intentId === "EXR_009" && aiNorm(gr.params.name || "") !== aiNorm(gr.params.ex.name)) { reply(t, "Напишите название упражнения точно, как в списке."); area.value = ""; return; }
+          const what = gr.intentId === "DAT_004" ? `Удалить тренировку за ${gr.params.date}?` : `Удалить упражнение «${gr.params.ex?.name}»?`;
+          gtAsk(t, what, () => gtShow(gt.confirm(gr.token))); return;
+        }
+        if (gr.status === "clarify") { reply(t, gr.missing.includes("date") ? "Укажите дату, например: «удали тренировку за 12.12»." : "Уточните название упражнения."); area.value = ""; return; }
+      }
+      if (gr?.intentId === "REC_005" && guarded(t, "болит плечо")) { area.value = ""; return; }
+      if (gr?.status === "cancelled") { reply(t, "Хорошо, ничего не меняю."); area.value = ""; return; }
       const rest = aiRestSec(t);
       if (rest) {
         reply(t, `Таймер отдыха: ${clock(rest)}`); log[log.length - 1].more = ""; aiStore(log); draw();
@@ -5747,18 +5856,27 @@ const sw = e.target.closest("[data-swap]");
         const it = aw0.items.find((v) => v.exId === ui.chatEx) || aw0.items.find((v) => !v.sets.length || v.draftSets?.length) || aw0.items[aw0.items.length - 1];
         if (it && typeOf(it) === "weight") {
           const weight = parseNum(setM[1]), reps = Number(setM[2]);
-          it.sets.push({ at: Date.now(), weight, reps, coeff: it.coeff, bw: 0 }); it.draftSets?.shift();
-          saveState(); render(); reply(t, `Записал: «${it.name}», подход ${it.sets.length}: ${weight} кг × ${reps}.`); area.value = ""; return;
-        }
+          const set = { at: Date.now(), weight, reps, coeff: it.coeff, bw: 0 };
+        it.sets.push(set); const draft = it.draftSets?.shift(); saveState(); render();
+        push(t, true); push(`Записал: «${it.name}», подход ${it.sets.length}: ${weight} кг × ${reps}.`, false);
+        box.insertAdjacentHTML("beforeend", `<div class="ai-msg" data-gt><button class="btn secondary sm" data-gt-ok="1">Отменить</button></div>`); box.scrollTop = box.scrollHeight;
+        gtPending = { until: Date.now() + 60000, fn: () => {
+          const i = state.activeWorkout === aw0 ? it.sets.indexOf(set) : -1;
+          if (i < 0) return reply("Отменить", "Этот подход уже нельзя отменить.");
+          it.sets.splice(i, 1); if (draft) it.draftSets.unshift(draft); saveState(); render(); reply("Отменить", "Подход отменён.");
+        } };
+        area.value = ""; return;
       }
-      const to = t.match(/^замени\s+на\s+(.+)/i), from = to && [...log].reverse().map((m) => String(m.q || m.t || m.text || "").match(/^Замени: (.+)/)).find(Boolean);
+    }
+    const to = t.match(/^замени\s+на\s+(.+)/i), from = to && [...log].reverse().map((m) => String(m.q || m.t || m.text || "").match(/^Замени: (.+)/)).find(Boolean);
       if (from && state.activeWorkout) {
         const aw = state.activeWorkout, key = (s) => aiStems(s).join(" "), ex = state.exercises.find((v) => key(v.name) === key(to[1]));
         const at = aw.items.findIndex((it) => aiNorm(it.name) === aiNorm(from[1]));
         if (ex && at >= 0 && !aw.items.some((it) => it.exId === ex.id)) {
+          gtAsk(t, `Заменить на «${ex.name}»?`, () => { if (state.activeWorkout !== aw || aiNorm(aw.items[at]?.name) !== aiNorm(from[1])) return reply(t, "Тренировка изменилась, не заменял.");
           const old = aw.items[at];
           if (old.sets.length || old.ss || aw.items.some((it) => it.ss === old.exId)) aw.items.splice(at + 1, 0, makeItem(ex)); else aw.items[at] = makeItem(ex);
-          ui.chatEx = ex.id; saveState(); render(); reply(t, `Готово, упражнение заменено на «${ex.name}». Записать подход? Например: «1. 10 кг на 30 раз».`); area.value = ""; return;
+          ui.chatEx = ex.id; saveState(); render(); reply(t, `Готово, упражнение заменено на «${ex.name}». Записать подход? Например: «1. 10 кг на 30 раз».`); }); return;
         }
       }
       let found = aiIntent(t);
@@ -5781,7 +5899,8 @@ const sw = e.target.closest("[data-swap]");
           push(t, true); area.value = "";
           box.insertAdjacentHTML("beforeend", `<div class="ai-msg">Какой именно?${eat[0].map((f) => `<br><button class="btn secondary sm mt-s" data-pick="${esc(JSON.stringify(f))}">${esc(f.name)}</button>`).join("")}</div>`);
           box.scrollTop = box.scrollHeight;
-        } else if (await ask(t, t)) area.value = "";
+        } else if (gr?.status === "ok") gtShow(gr);
+      else if (await ask(t, t)) area.value = "";
       }
     });
     d.querySelector('[type="file"]').onchange = async (e) => {
