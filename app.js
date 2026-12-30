@@ -2,7 +2,7 @@
   const GT_EASE = "cubic-bezier(0.4, 0, 0.2, 1)";
   const GT_DUR = 450;
   // номер версии берётся из адреса app.js?v=…, тот же, что на заставке
-  const APP_VER = document.currentScript?.src.split("?v=")[1] || "24.8";
+  const APP_VER = document.currentScript?.src.split("?v=")[1] || "24.9";
   const GT_DUR_FAST = 300;
 
 (() => {
@@ -2460,7 +2460,7 @@ function normalize(parsed) {
 
   function renderProfile() {
     const lib = (tab, title, text) => `<section class="card tappable" data-action="goto" data-tab="${tab}"><div class="row-between"><div class="h2">${title}</div><span class="muted small">все ${chev("right")}</span></div><div class="muted small">${text}</div></section>`;
-    return profileBody(lib("programs", "Упражнения", `Всего: ${state.exercises.length}`) + (state.settings.kbju === false ? "" : lib("foods", "Продукты", `Всего: ${Object.keys(kFoods()).length}`))) + `<p class="muted small" style="text-align:center">v${APP_VER} | 29.12.26</p>`;
+    return profileBody(lib("programs", "Упражнения", `Всего: ${state.exercises.length}`) + (state.settings.kbju === false ? "" : lib("foods", "Продукты", `Всего: ${Object.keys(kFoods()).length}`))) + `<p class="muted small" style="text-align:center">v${APP_VER} | 30.12.26</p>`;
   }
 
   function profileBody(libs) {
@@ -4931,6 +4931,129 @@ function normalize(parsed) {
     return all.filter(([, n]) => said.every((k) => n.includes(k))).map(([e, n]) => ({ e, n: n.length, u: used(e) })).sort((a, b) => b.u - a.u || a.n - b.n).slice(0, 2).map((x) => x.e);
   };
   const gtISO = (d) => { if (d === "сегодня") return todayISO(); if (d === "вчера") return aiAgo(1); const [dd, mm, yy] = String(d).split("."); return mm ? `${yy?.length === 2 ? "20" + yy : yy || ""}-${mm.padStart(2, "0")}-${dd.padStart(2, "0")}` : "?"; };
+  // Итоги за календарный месяц: считает приложение, без ИИ
+  const monthReport = ({ month, year, detail, only } = {}) => {
+    const today = todayISO(), nowY = +today.slice(0, 4), nowM = +today.slice(5, 7);
+    const m = month || nowM, y = year || (m > nowM ? nowY - 1 : nowY);
+    const key = (yy, mm) => `${yy}-${String(mm).padStart(2, "0")}`;
+    const cur = key(y, m), prev = m === 1 ? key(y - 1, 12) : key(y, m - 1);
+    const name = new Date(y, m - 1, 1).toLocaleDateString("ru-RU", { month: "long" });
+    const inMonth = (k) => state.history.filter((w) => w.date.startsWith(k));
+    const itemsOf = (w) => w.flatMap((x) => x.items || []).filter((i) => i.sets.length);
+    const sum = (w) => { const items = itemsOf(w); return { w: w.length, s: items.reduce((a, i) => a + i.sets.length, 0), t: Math.round(items.reduce((a, i) => a + itemTonnage(i), 0)) }; };
+    // лучший результат: секунды, расчётный 1ПМ или повторы (если веса нет)
+    const best = (w) => itemsOf(w).reduce((map, i) => {
+      const e1 = itemBestE1RM(i), time = typeOf(i) === "time";
+      const unit = time ? "с" : e1 > 0 ? "кг" : "повт.";
+      const v = time || !e1 ? Math.max(0, ...i.sets.map((s) => Number(time ? s.sec : s.reps) || 0)) : e1;
+      const k = `${i.exId}|${unit}`;
+      return v > 0 ? map.set(k, Math.max(map.get(k) || 0, v)) : map;
+    }, new Map());
+    const list = inMonth(cur);
+    if (!list.length) return `За ${name} ${y} тренировок в журнале нет.`;
+    const partial = cur === today.slice(0, 7);
+    // незаконченный месяц сравниваем с теми же числами прошлого
+    const prevList = inMonth(prev).filter((w) => !partial || w.date.slice(8) <= today.slice(8));
+    const a = sum(list), b = sum(prevList);
+    const diff = (x, z) => (!z ? "" : x === z ? " (без изменений)" : ` (${x >= z ? "+" : "−"}${Math.round(Math.abs(x - z) / z * 100)}%)`);
+    const now = best(list), before = best(state.history.filter((w) => w.date < `${cur}-01`)), last = best(prevList);
+    const exName = (k) => exById(k.split("|")[0])?.name || "Удалённое упражнение";
+    const unit = (k) => k.split("|")[1];
+    const kg = (v) => Math.round(v * 10) / 10;
+    const records = [...now].filter(([id, v]) => before.get(id) > 0 && v > before.get(id) + 0.05);
+    const growth = [...now].filter(([id, v]) => last.get(id) > 0 && v > last.get(id) + 0.05)
+      .map(([id, v]) => [id, last.get(id), v, (v / last.get(id) - 1) * 100]).sort((p, q) => q[3] - p[3]).slice(0, 5);
+    const out = [
+      `Итоги: ${name} ${y}${partial ? " (месяц ещё не закончен)" : ""}`,
+      `Тренировок: ${a.w}${diff(a.w, b.w)}`,
+      `Подходов: ${a.s}${diff(a.s, b.s)}`,
+      `Тоннаж: ${a.t} кг${diff(a.t, b.t)}`,
+      b.w ? (partial ? `Проценты: к тем же числам прошлого месяца.` : "Проценты: к прошлому месяцу.") : "В прошлом месяце сравнивать не с чем.",
+      "",
+      records.length ? `Рекорды:\n${records.map(([id, v]) => `• ${exName(id)}: ${unit(id) === "кг" ? "1ПМ " : ""}${kg(v)} ${unit(id)}`).join("\n")}` : "Новых рекордов нет.",
+    ];
+    if (growth.length) out.push("", `Лучший прирост:\n${growth.map(([id, x, z, pc], n) => `${n + 1}. ${exName(id)}: ${kg(x)} → ${kg(z)} ${unit(id)} (+${kg(pc)}%)`).join("\n")}`);
+    if (!detail) out.push("", "Мышцы и оценки: напишите «расскажи подробнее».");
+    else {
+      const scores = scoreSeries().filter((x) => x.date.startsWith(cur));
+      const days = [...list].sort((p, q) => p.date.localeCompare(q.date)).map((w) => {
+        const d = sum([w]), mark = scores.find((x) => x.date === w.date);
+        return `• ${new Date(`${w.date}T12:00:00`).toLocaleDateString("ru-RU", { day: "numeric", month: "long" })}, ${w.title || "тренировка"}: подходов ${d.s}, ${d.t} кг${mark ? `, оценка ${mark.value}` : ""}`;
+      });
+      const per = itemsOf(list).reduce((map, i) => { const p = map.get(i.exId) || { n: 0, t: 0, sec: 0, reps: 0 }; p.n += i.sets.length; p.t += itemTonnage(i); p.sec += i.sets.reduce((x, q) => x + (Number(q.sec) || 0), 0); p.reps += i.sets.reduce((x, q) => x + (Number(q.reps) || 0), 0); return map.set(i.exId, p); }, new Map());
+      const exs = [...per].sort((p, q) => q[1].t - p[1].t).map(([id, p]) => `• ${exById(id)?.name || "Удалённое упражнение"}: подходов ${p.n}, ${p.t ? `${Math.round(p.t)} кг` : p.sec ? `${p.sec} с` : `${p.reps} повт.`}`);
+      const groups = itemsOf(list).reduce((map, i) => { const g = exById(i.exId)?.muscle || "Другое"; return map.set(g, (map.get(g) || 0) + i.sets.length); }, new Map());
+      const extra = ["По тренировкам:", ...days, "", "По упражнениям:", ...exs, "", "Подходы по мышцам:", ...[...groups].sort((p, q) => q[1] - p[1]).map(([g, n]) => `• ${g}: ${n}`)];
+      if (scores.length) extra.push("", `Средняя оценка: ${kg(scores.reduce((t, x) => t + x.value, 0) / scores.length)} из 10`);
+      if (only) return [`Подробно: ${name} ${y}`, "", ...extra].join("\n");
+      out.push("", ...extra);
+    }
+    return out.join("\n");
+  };
+  const MONTH_RE = ["январ", "феврал", "март", "апрел", "ма(й|я|е)$", "июн", "июл", "август", "сентябр", "октябр", "ноябр", "декабр"];
+  const MONTH_NOM = ["январь", "февраль", "март", "апрель", "май", "июнь", "июль", "август", "сентябрь", "октябрь", "ноябрь", "декабрь"];
+  const reportRef = (text) => { const m = String(text || "").match(/^(?:Итоги: |Подробно: |За )([а-я]+) (\d{4})/); const i = m ? MONTH_NOM.indexOf(m[1]) : -1; return i < 0 ? null : { month: i + 1, year: +m[2] }; };
+  // «расскажи подробнее»: месяц из фразы, иначе из последнего отчёта
+  const monthFollow = (text, log) => {
+    const words = text.toLowerCase().replace(/ё/g, "е").split(/[^а-я0-9]+/).filter(Boolean);
+    if (!words.some((w) => /^((по)?подробн[а-я]*|детальн[а-я]*|детали|деталях|деталей|развернут[а-я]*|разверни|раскрой)$/.test(w))) return null;
+    let month = 0, year = 0, past = false, topic = false;
+    for (const w of words) {
+      const i = MONTH_RE.findIndex((r) => new RegExp("^" + r).test(w));
+      if (i >= 0) month = i + 1;
+      else if (/^20\d\d$/.test(w)) year = +w;
+      else if (/^прошл/.test(w)) past = true;
+      else if (/^(итог|свод|отчет|месяц)/.test(w)) topic = true;
+      else if (!/^(а|и|ну|теперь|расскажи|расскажите|расскажешь|напиши|покажи|дай|давай|сделай|выдай|хочу|узнать|мне|еще|более|чуть|немного|пожалуйста|можешь|можно|про|о|об|за|по|с|мой|моем|мои|этом|это|этот|эти|все|(по)?подробн[а-я]*|детальн[а-я]*|детали|деталях|деталей|развернут[а-я]*|разверни|раскрой)$/.test(w)) return null;
+    }
+    if (past && !month) { const now = +todayISO().slice(5, 7), y = +todayISO().slice(0, 4); month = now === 1 ? 12 : now - 1; year = now === 1 ? y - 1 : y; }
+    const ref = reportRef([...log].reverse().find((x) => !x.me)?.t);
+    if (!month && !ref && !topic) return null;
+    const want = month ? { month, year } : ref || {};
+    const same = ref && (!want.month || (want.month === ref.month && (!want.year || want.year === ref.year)));
+    return monthReport({ ...want, detail: true, only: !!same });
+  };
+  const reportCard = (text) => {
+    const tiles = [...text.matchAll(/^(Тренировок|Подходов|Тоннаж): (\d+)(?: кг)?(?: \((.*)\))?$/gm)].map(([, label, v, d]) => {
+      const dir = d?.startsWith("+") ? ["#28a745", "▲ "] : d?.startsWith("−") ? ["#e5484d", "▼ "] : ["inherit", ""];
+      return `<div style="background:rgba(127,127,127,.12);border-radius:12px;padding:8px 4px;text-align:center;min-width:0"><b style="display:block;font-size:20px">${v}</b><small style="display:block;opacity:.6">${label === "Тоннаж" ? "Тоннаж, кг" : label}</small><small style="color:${dir[0]}">${d ? dir[1] + (d === "без изменений" ? "=" : d.slice(1)) : "—"}</small></div>`;
+    });
+    const rest = text.split("\n").slice(1).filter((l) => !/^(Тренировок|Подходов|Тоннаж):|^Мышцы и оценки/.test(l)).join("\n").replace(/\n{3,}/g, "\n\n").trim();
+    const body = esc(rest).replace(/\(\+([\d.]+)%\)/g, '<b style="color:#28a745;white-space:nowrap">▲ $1%</b>');
+    return `<b>${esc(text.split("\n")[0])}</b><div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:8px 0">${tiles.join("")}</div>${body}`;
+  };
+  // «что ты умеешь» и похожие: отвечает приложение
+  const HELP_RE = new RegExp("^(" + [
+    "(что|чего)( еще)?( ты| вы)?( еще)?( мне)? (умеешь|умеете|можешь|можете|знаешь)( еще)?( делать| сделать)?",
+    "что (умеет|может) (помощник|приложение|бот|ии)",
+    "чем( ты)?( можешь| сможешь)?( мне)? (помочь|поможешь|полезен)",
+    "(что|о чем) (у тебя |тебя )?(можно )?(спросить|спрашивать|написать|попросить)",
+    "что (можно|мне) (делать|сделать) (тут|здесь|в чате)",
+    "как( тобой| этим| чатом)? пользоваться",
+    "на что( ты)? способен",
+    "для чего ты( нужен)?",
+    "((покажи|дай|напиши|расскажи)( мне)?( про)? )?(какие )?(у тебя )?(есть )?(список )?(твои |свои )?(команд[ыу]?|возможност[а-я]*|функци[а-я]*)( у тебя( есть)?| есть)?",
+    "помощь|помоги разобраться|help|что дальше спросить",
+  ].join("|") + ")$");
+  const aiHelp = (text) => {
+    const s = text.toLowerCase().replace(/ё/g, "е").replace(/[^a-zа-я0-9 ]+/g, " ").replace(/\s+/g, " ").trim().replace(/^(а |и |ну |слушай |привет |скажи |расскажи )+/, "").replace(/ пожалуйста$/, "");
+    if (!HELP_RE.test(s)) return null;
+    return ["Вот что я умею без ИИ. Напишите, например:", "", "Итоги и анализ", "• итоги за месяц", "• расскажи подробнее", "• итоги за неделю", "• сравни этот и прошлый месяц", "• разбери последнюю тренировку", "• оцени тренировку", "• какой тоннаж за месяц", "• сколько подходов за неделю", "• где мои слабые места", "• нагрузка на мышцы за месяц", "", "Упражнения", "• замени упражнение жим", "• план подходов на жим штанги лежа", "• история жима штанги лежа", "• лучший результат в жиме штанги лежа", "• прогноз прогресса в жиме штанги лежа", "• где застой", "• есть 30 минут", "• какие мышцы восстановились", "", "Экраны", "• мои рекорды", "• покажи схему мышц", "• открой историю", "• покажи тренировку за 22.12", "• мои замеры тела", "", "Питание и тело", "• добавь 200 г творога", "• сколько белка осталось", "• как меняется мой вес", "", "Инструменты и настройки", "• посчитай 1пм 80х8", "• переведи 100 фунтов в кг", "• таймер 2 минуты", "• включи секундомер", "• выключи анимации", "• сделай экспорт данных", "", "Остальные вопросы отправляются в GigaChat, если он подключён."].join("\n");
+  };
+  // Этап 2: ИИ только переводит свободную фразу в команду, отвечает приложение
+  const AI_CMDS = ["итоги за месяц", "итоги за ноябрь", "итоги за ноябрь подробно", "итоги за неделю", "сравни этот и прошлый месяц", "разбери последнюю тренировку", "какой тоннаж за месяц", "сколько подходов за неделю", "где застой", "нагрузка на мышцы за месяц", "какие у тебя возможности"];
+  const AI_HINT = /итог|трениров|трень|тоннаж|подход|повтор|рекорд|застой|прогресс|мышц|месяц|недел|жал|поднял|занимал|умеешь|можешь|январ|феврал|март|апрел|июн|июл|август|сентябр|октябр|ноябр|декабр/i;
+  const numsOk = (cmd, text) => (cmd.match(/\d+/g) || []).every((n) => (text.match(/\d+/g) || []).includes(n));
+  const aiTranslate = async (text, cfg) => {
+    const prompt = `Переведи фразу пользователя в одну команду из списка. Месяц можно заменить, числа не добавляй. Ответь только командой. Если ни одна не подходит по смыслу, ответь NONE.\nКоманды:\n${AI_CMDS.join("\n")}\nФраза: ${text.slice(0, 200)}`;
+    const ctrl = new AbortController(), timer = setTimeout(() => ctrl.abort(), 8000);
+    try {
+      const r = await fetch(cfg.url, { method: "POST", signal: ctrl.signal, headers: { "Content-Type": "application/json", "X-App-Password": cfg.pass || "", ...(cfg.key ? { "X-Giga-Key": cfg.key } : {}) }, body: JSON.stringify({ question: prompt }) });
+      const j = await r.json();
+      const cmd = String((r.ok && j.answer) || "").split("\n")[0].replace(/[«»"'.*]/g, "").trim().toLowerCase();
+      return !cmd || /^none/.test(cmd) || cmd.length > 80 || !numsOk(cmd, text) ? null : cmd;
+    } catch (_) { return null; } finally { clearTimeout(timer); }
+  };
   const gtRead = (kind) => () => { try { const r = aiLocal(kind); return r ? { say: r } : { ai: true }; } catch (e) { return { ai: true }; } };
   const gtItem = (kind) => (p) => { const e = p.ex;
     if (e && p.ex2 && !state.history.some((w) => w.items.some((i) => i.exId === e.id))) return { say: `Уточните упражнение: «${e.name}» или «${p.ex2.name}»?` }; const r = e && aiLocal(kind, { exId: e.id, name: e.name, muscle: e.muscle }); return r ? { say: r } : null; };
@@ -4976,6 +5099,7 @@ function normalize(parsed) {
     };
     const line = (s) => `тренировок ${s.w}, подходов ${s.sets}, повторов ${s.reps}, тоннаж ${s.t} кг`;
     add("TRN_003 DAT_007 TRN_007 TRN_008 TRN_009", (p) => ({ say: `За ${days(p)} дн.: ${line(stats(days(p)))}.` }));
+    add("TRN_003", (p) => ({ say: monthReport(p) }));
     add("TRN_005", (p) => ({ say: `Последние ${days(p)} дн.: ${line(stats(days(p)))}.\nПредыдущие ${days(p)} дн.: ${line(stats(days(p), days(p)))}.` }));
     add("TRN_006", gtRead("workout"));
     add("PRG_008", (p) => (p.weight && p.reps ? { say: `Расчётный 1ПМ для ${p.weight} кг × ${p.reps}: ${Math.round(setE1RM({ weight: p.weight, reps: p.reps, coeff: 1, bw: 0 }))} кг.` } : { say: "Напишите вес и повторы, например: «посчитай 1пм 80х8»." }));
@@ -5565,7 +5689,7 @@ function normalize(parsed) {
     const leave = () => { if (d.classList.contains("leaving")) return; d.classList.add("leaving"); setTimeout(() => d.close(), 240); };
     const draw = (fresh) => {
       box.innerHTML = log.map((x, i) => {
-        return `<div class="ai-msg${x.me ? " me" : ""}${fresh && i === log.length - 1 ? " in" : ""}">${esc(x.me ? x.t : x.t.replace(/\*\*|^#+ /gm, "").replace(/^\s*(КБЖУ|ПЛАН|ЗАМЕНА|ПРОГРАММА):.*\|.*$/gmi, "").replace(/\n\s*\n(\s*\n)+/g, "\n\n").trim())}${x.me ? "" : aiActions(x, i)}${x.sent || x.src ? `<details class="muted small" style="margin-top:6px"><summary>Что отправлено</summary><div style="white-space:pre-wrap;user-select:text;-webkit-user-select:text">${x.sent ? `Отвечал ИИ. Ему отправлено:\n\n${esc(x.sent)}` : "Отвечало приложение по формуле, в ИИ ничего не отправлялось."}</div></details>` : ""}${x.me ? "" : x.progHtml || ""}</div>`;
+        return `<div class="ai-msg${x.me ? " me" : ""}${fresh && i === log.length - 1 ? " in" : ""}">${x.as ? `<div class="muted small" style="margin-bottom:4px">Понял как: «${esc(x.as)}»</div>` : ""}${!x.me && /^Итоги: /.test(x.t) ? reportCard(x.t) : esc(x.me ? x.t : x.t.replace(/\*\*|^#+ /gm, "").replace(/^\s*(КБЖУ|ПЛАН|ЗАМЕНА|ПРОГРАММА):.*\|.*$/gmi, "").replace(/\n\s*\n(\s*\n)+/g, "\n\n").trim())}${x.me ? "" : aiActions(x, i)}${!reportRef(x.t) && (x.sent || x.src) ? `<details class="muted small" style="margin-top:6px"><summary>Что отправлено</summary><div style="white-space:pre-wrap;user-select:text;-webkit-user-select:text">${x.sent ? `Отвечал ИИ. Ему отправлено:\n\n${esc(x.sent)}` : "Отвечало приложение по формуле, в ИИ ничего не отправлялось."}</div></details>` : ""}${x.me ? "" : x.progHtml || ""}</div>`;
       }).join("") || `<p class="muted small">Спросите о тренировках или еде.</p>`;
       if (busy) box.insertAdjacentHTML("beforeend", `<div class="ai-msg wait">Думаю…</div>`);
       if (failed) box.insertAdjacentHTML("beforeend", `<div class="ai-msg">${esc(failed.why)}<br><button class="btn sm mt-s" data-retry>Повторить</button></div>`);
@@ -5774,6 +5898,8 @@ const sw = e.target.closest("[data-swap]");
       return;
     }
     if (guarded(t, t)) { area.value = ""; return; }
+      const help = aiHelp(t); if (help) { gtPending = null; reply(t, help); area.value = ""; return; }
+      const more = monthFollow(t, log); if (more) { gtPending = null; reply(t, more); area.value = ""; return; }
       const prevGt = gtPending; gtPending = null;
       const gt = gtEngine(), gr = gt?.route(t);
       const gtShow = (r) => { const o = r.output; if (o?.ai) { ask(t, t).then((ok) => { if (ok) area.value = ""; }); return; } if (o?.guard) { guarded(t, "болит плечо"); area.value = ""; return; } if (o?.do) reply(t, o.do()); else if (o?.go) { leave(); setTab(o.go); if (o.say) flash(o.say); } else reply(t, o?.say || r.message || "Действие отменено."); area.value = ""; };
@@ -5792,6 +5918,16 @@ const sw = e.target.closest("[data-swap]");
       if (gr?.typed && prevGt?.undo && Date.now() < prevGt.until) { prevGt.fn(); area.value = ""; return; }
       if (gr?.status === "info") { ask(t, t).then((ok) => { if (ok) area.value = ""; }); return; }
       if (gr?.status === "cancelled") { reply(t, "Хорошо, ничего не меняю."); area.value = ""; return; }
+      // перевод свободной фразы, если движок сам не понял
+      const aiC = aiCfg();
+      if (/^https:/.test(aiC.url || "") && (!gr || gr.status === "fallback" || gr.status === "outside") && t.length < 160 && AI_HINT.test(t) && !AI_PAIN_RE.test(t)) {
+        busy = true;
+        const cmd = await aiTranslate(t, aiC);
+        busy = false;
+        const r2 = cmd && gtEngine()?.route(cmd);
+        const local = cmd && (aiHelp(cmd) || (r2?.status === "ok" ? r2.output?.say : null));
+        if (local) { push(t, true); push(local, false); Object.assign(log[log.length - 1], { as: cmd, src: "app", q: t, more: t }); aiStore(log); draw(); area.value = ""; return; }
+      }
       const rest = aiRestSec(t);
       if (rest) {
         reply(t, `Таймер отдыха: ${clock(rest)}`); log[log.length - 1].more = ""; aiStore(log); draw();
@@ -5817,7 +5953,10 @@ const sw = e.target.closest("[data-swap]");
       }
       const sm = t.match(/^замен[а-яё]*(?:\s+упражнени[ея])?\s*:?\s+(.+)$/i);
       if (sm && !/ на /.test(sm[1])) {
-        const list = pvFind(state.exercises, sm[1]).slice(0, 6);
+        // все совпадения: сначала те, что делали чаще, затем базовые
+        const used = (x) => state.history.filter((w) => w.items.some((i) => i.exId === x.id)).length;
+        const base = (x) => (/^(жим штанги лежа|приседания со штангой|становая тяга|подтягивания)$/i.test(x.name.replace(/ё/g, "е")) ? 1 : 0);
+        const list = [...pvFind(state.exercises, sm[1])].sort((a, b) => used(b) - used(a) || base(b) - base(a) || a.name.localeCompare(b.name, "ru")).slice(0, 30);
         if (list.length === 1) { const x = list[0], r = aiLocal("swap", { exId: x.id, name: x.name, muscle: x.muscle }); if (r) { reply(t, r); area.value = ""; return; } }
         else if (list.length) {
           push(t, true); area.value = "";
